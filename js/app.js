@@ -1,0 +1,471 @@
+/* ==========================================================
+   Nimbus Air — booking flow (state machine + panel views)
+   ========================================================== */
+(function () {
+  const NB = window.NB;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const STEPS = [
+    { id: 'search', label: 'Search' },
+    { id: 'flights', label: 'Flights' },
+    { id: 'aircraft', label: 'Aircraft' },
+    { id: 'seat', label: 'Seat' },
+    { id: 'details', label: 'Details' },
+    { id: 'review', label: 'Pay' },
+    { id: 'board', label: 'Board' },
+  ];
+  const idx = (id) => STEPS.findIndex((s) => s.id === id);
+
+  const today = new Date(Date.now() + 14 * 86400000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const S = {
+    step: 'search', fromCode: 'JFK', toCode: 'LHR',
+    date: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`,
+    from: null, to: null, flights: [], flight: null, map: null,
+    cabin: null, cabinName: null, seat: null,
+    pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 1, ticket: null,
+  };
+  let busy = false;
+  const inner = $('#panelInner');
+
+  const I = {
+    back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    plane: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>',
+    swap: '<svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    seat: '<svg viewBox="0 0 24 24"><path d="M6 4h9a2 2 0 0 1 2 2v7H8a2 2 0 0 1-2-2zM5 14h13v3H5zM7 17v3M16 17v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    spark: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></svg>',
+  };
+  const backBtn = '<button class="back" data-back aria-label="Back">' + I.back + '</button>';
+
+  /* ---------- chrome ---------- */
+  function renderSteps() {
+    const i = idx(S.step);
+    $('#steps').innerHTML = STEPS.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'active' : ''}"><i>${k < i ? '✓' : k + 1}</i><span>${s.label}</span></li>`).join('');
+  }
+  function progress() {
+    if (S.ticket) return 1;
+    if (S.pax.first && S.pax.last && idx(S.step) >= idx('review')) return 0.82;
+    if (S.seat) return 0.62;
+    if (S.cabin) return 0.46;
+    if (S.flight) return 0.32;
+    if (S.from) return 0.14;
+    return 0;
+  }
+  function syncPass() { NB.Pass.update(S, progress()); }
+  function toast(msg) {
+    const t = $('#toast');
+    t.innerHTML = msg;
+    t.classList.add('on');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => t.classList.remove('on'), 2600);
+  }
+  function updateInsets() {
+    const hud = $('#hud'), panel = $('#panel');
+    const hudOn = S.step !== 'search' && getComputedStyle(hud).display !== 'none';
+    const left = hudOn ? hud.offsetLeft + hud.offsetWidth + 12 : 0;
+    const right = window.innerWidth - panel.offsetLeft + 12;
+    NB.Plane.setInsets({ left, right: window.innerWidth < 720 ? 0 : right, top: 76, bottom: 20 });
+  }
+
+  function go(step) {
+    S.step = step;
+    document.body.dataset.step = step;
+    renderSteps();
+    inner.classList.add('out');
+    setTimeout(() => {
+      inner.innerHTML = VIEWS[step]();
+      inner.scrollTop = 0;
+      $$('[data-back]', inner).forEach((b) => b.addEventListener('click', back));
+      if (BIND[step]) BIND[step]();
+      inner.classList.remove('out');
+    }, 230);
+    updateInsets();
+    syncPass();
+  }
+
+  function back() {
+    if (busy) return;
+    const s = S.step;
+    if (s === 'flights') { NB.Sky.tilt(0); S.from = S.to = null; go('search'); }
+    else if (s === 'aircraft') {
+      busy = true;
+      S.flight = null; S.cabin = null; S.seat = null;
+      NB.Sky.rise(false, () => NB.Plane.setMode('hidden')).then(() => { busy = false; NB.Sky.tilt(0.12); });
+      go('flights');
+    } else if (s === 'seat') { S.seat = null; S.cabin = null; NB.Plane.select(null); NB.Plane.setMode('reveal'); go('aircraft'); }
+    else if (s === 'details') { NB.Plane.setMode('cabin', { seat: S.seat.id }); go('seat'); }
+    else if (s === 'review') go('details');
+  }
+
+  /* ---------- HUD ---------- */
+  function renderRoute(f) {
+    const A = S.from, B = S.to;
+    const ref = f || S.flights[0];
+    const dist = NB.distanceKm(A, B), brg = NB.bearing(A, B);
+    const tz = (NB.tzOffsetMin(B.tz, ref.dep) - NB.tzOffsetMin(A.tz, ref.dep)) / 60;
+    const gs = Math.round(dist / ((ref.blockMin - 30) / 60));
+    $('#routeDir').textContent = brg < 180 ? 'Eastbound' : 'Westbound';
+    $('#routeStats').innerHTML = `
+      <div class="stat"><label>Distance</label><b>${Math.round(dist).toLocaleString()}<small>km</small></b></div>
+      <div class="stat"><label>Block time</label><b>${NB.fmtDur(ref.blockMin)}</b></div>
+      <div class="stat"><label>Heading</label><b>${String(Math.round(brg)).padStart(3, '0')}°<small>${NB.compass(brg)}</small></b></div>
+      <div class="stat"><label>Cruise</label><b>FL${ref.fl}</b></div>
+      <div class="stat"><label>Ground spd</label><b>${gs}<small>km/h</small></b></div>
+      <div class="stat"><label>Time diff</label><b>${tz >= 0 ? '+' : ''}${Number.isInteger(tz) ? tz : tz.toFixed(1)}h</b></div>`;
+    NB.Profile.set(ref);
+    $('#profileLabels').innerHTML = `<span>${NB.fmtTime(ref.dep, A.tz)} ${A.code}</span><span>climb · cruise · descent</span><span>${NB.fmtTime(ref.arr, B.tz)} ${B.code}</span>`;
+  }
+  function renderAircraftCard() {
+    const f = S.flight, ac = f.aircraft;
+    const total = NB.seatCount(ac);
+    const bars = ac.cabins.map((c) => {
+      const n = (c.rows[1] - c.rows[0] + 1 - (c.skip ? c.skip.length : 0)) * c.layout.replace(/\|/g, '').length;
+      return { c, n };
+    });
+    $('#aircraftCard').innerHTML = `
+      <div class="card-head"><span>Your aircraft</span><span class="tag">${f.number}</span></div>
+      <h3>${ac.maker} ${ac.name} ${ac.nick ? `<em>${ac.nick}</em>` : ''}</h3>
+      <div class="spec-grid">
+        <div class="stat"><label>Length</label><b>${ac.length}<small>m</small></b></div>
+        <div class="stat"><label>Wingspan</label><b>${ac.span}<small>m</small></b></div>
+        <div class="stat"><label>Cruise</label><b>${ac.cruiseKmh}<small>km/h</small></b></div>
+        <div class="stat"><label>Range</label><b>${ac.range.toLocaleString()}<small>km</small></b></div>
+        <div class="stat"><label>Seats</label><b>${total}</b></div>
+        <div class="stat"><label>Ceiling</label><b>${ac.ceiling.toLocaleString()}<small>ft</small></b></div>
+      </div>
+      <div class="cfg-bar">${bars.map((b) => `<i style="flex:${b.n};background:${NB.cabinColor[b.c.id]}"></i>`).join('')}</div>
+      <div class="cfg-legend">${bars.map((b) => `<span><i style="background:${NB.cabinColor[b.c.id]}"></i>${b.c.id} ${NB.cfgString(b.c)}</span>`).join('')}</div>`;
+  }
+
+  /* ---------- views ---------- */
+  const airportOpts = (sel) => Object.values(NB.airports).map((a) => `<option value="${a.code}" ${a.code === sel ? 'selected' : ''}>${a.city} · ${a.name}</option>`).join('');
+  const POPULAR = [['JFK', 'LHR'], ['SFO', 'HND'], ['LHR', 'SIN'], ['DXB', 'SYD'], ['LAX', 'JFK'], ['CDG', 'HKG'], ['ORD', 'MIA']];
+
+  const VIEWS = {
+    search: () => `
+      <div class="ph"><div><h2>Where to?</h2><p>Nonstop flights on Nimbus Air</p></div></div>
+      <div class="route-row">
+        <label class="field"><span>From</span><select id="from">${airportOpts(S.fromCode)}</select><em class="code" id="fromCode">${S.fromCode}</em></label>
+        <button class="swap" id="swap" aria-label="Swap airports">${I.swap}</button>
+        <label class="field"><span>To</span><select id="to">${airportOpts(S.toCode)}</select><em class="code" id="toCode">${S.toCode}</em></label>
+      </div>
+      <div class="grid-2">
+        <label class="field"><span>Depart</span><input type="date" id="date" value="${S.date}"></label>
+        <label class="field"><span>Travellers</span><input value="1 Adult" readonly></label>
+      </div>
+      <p class="section-label">Popular routes</p>
+      <div class="chips">${POPULAR.map(([a, b]) => `<button class="chip" data-route="${a}-${b}"><b>${a}</b> → <b>${b}</b></button>`).join('')}</div>
+      <button class="btn primary block" id="searchBtn">Search flights ${I.plane.replace('<svg', '<svg style="transform:rotate(90deg)"')}</button>`,
+
+    flights: () => `
+      <div class="ph">${backBtn}<div style="flex:1"><h2>${S.from.code} → ${S.to.code}</h2><p>${NB.fmtDate(S.flights[0].dep, S.from.tz)} · ${S.flights.length} nonstop flights · ${Math.round(S.flights[0].dist).toLocaleString()} km</p></div></div>
+      <div class="flights">${S.flights.map((f, i) => {
+        const min = Math.min(...Object.values(f.fares));
+        return `<button class="flight" data-i="${i}" style="animation-delay:${i * 70}ms">
+          <div class="ft-times"><b>${NB.fmtTime(f.dep, f.from.tz)}</b><span class="ft-line">${I.plane}</span><b>${NB.fmtTime(f.arr, f.to.tz)}${f.dayDiff ? `<sup>${f.dayDiff > 0 ? '+' : ''}${f.dayDiff}</sup>` : ''}</b></div>
+          <div class="ft-meta"><span>${f.from.code}</span><span>${NB.fmtDur(f.blockMin)} · Nonstop</span><span>${f.to.code}</span></div>
+          <div class="ft-foot"><span class="ac-tag">${f.aircraft.maker} ${f.aircraft.name}</span><span class="ft-num">${f.number}</span><span class="price">from<b>${NB.money(min)}</b></span></div>
+        </button>`;
+      }).join('')}</div>`,
+
+    aircraft: () => {
+      const f = S.flight, ac = f.aircraft;
+      return `
+      <div class="ph">${backBtn}<div style="flex:1"><h2>Meet your aircraft</h2><p>${f.number} · ${ac.maker} ${ac.name}${ac.nick ? ' ' + ac.nick : ''}</p></div></div>
+      <p class="muted" style="margin:-6px 0 6px;line-height:1.5">${ac.blurb}</p>
+      <p class="section-label" style="margin-top:14px">Pick a cabin and we'll take you inside</p>
+      <div class="cabins">${ac.cabins.map((c, i) => `
+        <button class="cabin" data-c="${c.id}" style="animation-delay:${i * 80}ms">
+          <div class="cabin-top"><b>${c.name}</b><span class="price"><b>${NB.money(f.fares[c.id])}</b></span></div>
+          <div class="cabin-cfg"><span><i class="sw" style="background:${NB.cabinColor[c.id]}"></i>${NB.cfgString(c)}</span><span>${c.id === 'J' && ac.body === 'wide' ? 'lie-flat' : Math.round(c.pitch * 39.37) + '" pitch'}</span></div>
+          <ul class="perks">${c.perks.map((p) => `<li>${p}</li>`).join('')}</ul>
+          <span class="left">${f.left[c.id]} left at this fare</span>
+        </button>`).join('')}</div>`;
+    },
+
+    seat: () => `
+      <div class="ph">${backBtn}<div style="flex:1"><h2>Choose your seat</h2><p id="seatSub">${S.cabinName} · tap any open seat on the aircraft</p></div></div>
+      <div class="chips" id="jump" style="margin-bottom:14px">${S.map.cabins.map((c) => `<button class="chip ${c.id === S.cabin ? 'on' : ''}" data-jump="${c.id}">${c.name}</button>`).join('')}</div>
+      <div id="seatCard"></div>
+      <div class="row-actions"><button class="btn ghost" id="bestBtn">${I.spark} Pick the best seat for me</button></div>
+      <p class="section-label">Legend</p>
+      <div class="legend">
+        <span><i class="lg-free"></i>Available</span><span><i class="lg-extra"></i>Extra legroom</span>
+        <span><i class="lg-prem"></i>Premium cabin</span><span><i class="lg-taken"></i>Taken</span>
+        <span><i class="lg-sel"></i>Your seat</span>
+      </div>
+      <button class="btn primary block" id="toDetails" ${S.seat ? '' : 'disabled'}>Continue</button>`,
+
+    details: () => `
+      <div class="ph">${backBtn}<div style="flex:1"><h2>Who's flying?</h2><p>Enter names exactly as they appear on the passport</p></div></div>
+      <div class="grid-2" style="margin-top:0">
+        <label class="field"><span>First name</span><input id="first" autocomplete="given-name" value="${esc(S.pax.first)}" placeholder="Ada"></label>
+        <label class="field"><span>Last name</span><input id="last" autocomplete="family-name" value="${esc(S.pax.last)}" placeholder="Lovelace"></label>
+      </div>
+      <label class="field" style="margin-top:8px"><span>Email for your e-ticket</span><input id="email" type="email" autocomplete="email" value="${esc(S.pax.email)}" placeholder="you@example.com"></label>
+      <p class="section-label">Meal preference</p>
+      <div class="chips" id="meals">${['Standard', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Gluten-free'].map((m) => `<button class="chip ${m === S.meal ? 'on' : ''}" data-meal="${m}">${m}</button>`).join('')}</div>
+      <p class="section-label">Checked bags</p>
+      <div class="stepper"><div class="lbl"><b>23 kg bags</b><span id="bagNote"></span></div><div class="ctl"><button id="bagMinus" aria-label="Fewer bags">−</button><span id="bagN">${S.bags}</span><button id="bagPlus" aria-label="More bags">+</button></div></div>
+      <button class="btn primary block" id="toReview">Review & pay</button>`,
+
+    review: () => {
+      const f = S.flight, t = totals();
+      return `
+      <div class="ph">${backBtn}<div style="flex:1"><h2>Review & pay</h2><p>One last look before we print your pass</p></div></div>
+      <div class="summary">
+        <div class="sum-row"><span>Flight</span><span>${f.number} · ${f.from.code} → ${f.to.code}</span></div>
+        <div class="sum-row"><span>Departs</span><span>${NB.fmtDate(f.dep, f.from.tz)}, ${NB.fmtTime(f.dep, f.from.tz)}</span></div>
+        <div class="sum-row"><span>Arrives</span><span>${NB.fmtDate(f.arr, f.to.tz)}, ${NB.fmtTime(f.arr, f.to.tz)}</span></div>
+        <div class="sum-row"><span>Aircraft</span><span>${f.aircraft.maker} ${f.aircraft.name}</span></div>
+        <div class="sum-row"><span>Passenger</span><span>${esc(S.pax.first)} ${esc(S.pax.last)}</span></div>
+        <div class="sum-row"><span>Seat</span><span>${S.seat.id} · ${S.seat.type} · ${S.cabinName}</span></div>
+        <div class="sum-row"><span>Extras</span><span>${S.meal} meal · ${S.bags} bag${S.bags === 1 ? '' : 's'}</span></div>
+      </div>
+      <p class="section-label">Price</p>
+      <div class="summary">
+        <div class="sum-row"><span>${S.cabinName} fare</span><span>${NB.money(t.fare)}</span></div>
+        <div class="sum-row"><span>Seat ${S.seat.id}</span><span>${t.seatFee ? NB.money(t.seatFee) : 'Included'}</span></div>
+        <div class="sum-row"><span>Bags</span><span>${t.bagFee ? NB.money(t.bagFee) : 'Included'}</span></div>
+        <div class="sum-row"><span>Taxes & fees</span><span>${NB.money(t.taxes)}</span></div>
+        <div class="sum-row total"><span>Total</span><span>${NB.money(t.total)}</span></div>
+      </div>
+      <label class="check"><input type="checkbox" id="agree" checked> I accept the fare rules and conditions of carriage</label>
+      <div class="note">${I.info}<span>Demo checkout: no payment is taken and no real ticket is issued.</span></div>
+      <button class="btn primary block" id="payBtn">Confirm & pay ${NB.money(t.total)}</button>`;
+    },
+
+    board: () => '',
+  };
+
+  function totals() {
+    const fare = S.flight.fares[S.cabin];
+    const seatFee = S.seat ? S.seat.price : 0;
+    const incl = S.cabin === 'J' ? 2 : S.cabin === 'W' ? 1 : 0;
+    let bagFee = 0;
+    for (let i = 0; i < S.bags; i++) bagFee += i < incl ? 0 : i === 0 ? 35 : 45;
+    const taxes = Math.round(fare * 0.11 + 38);
+    return { fare, seatFee, bagFee, taxes, total: fare + seatFee + bagFee + taxes };
+  }
+
+  /* ---------- seat helpers ---------- */
+  function seatFeatures(s) {
+    const ac = S.flight.aircraft;
+    const f = [];
+    if (s.extra) f.push(['Extra legroom', 1]);
+    if (s.cabin === 'J') f.push([ac.body === 'wide' ? 'Lie-flat bed' : 'Recliner', 1], ['Direct aisle access', 1]);
+    if (s.type === 'Window') f.push(['Window view', 0]);
+    if (s.type === 'Aisle') f.push(['Easy aisle access', 0]);
+    if (s.type === 'Middle') f.push(['Middle seat', 0]);
+    if (s.exitRow) f.push(['Exit row · 15+', 0]);
+    const w0 = ac.length * ac.wing.rootLE, w1 = w0 + ac.wing.root;
+    if (s.y > w0 && s.y < w1 && s.type === 'Window') f.push(['Wing view', 0]);
+    const cab = S.map.cabins.find((c) => c.id === s.cabin);
+    if (s.row - cab.first < 3) f.push(['Front of cabin', 1]);
+    if (s.y > ac.length * 0.68) f.push(['Quieter rear cabin', 0]);
+    return f;
+  }
+  function renderSeatCard() {
+    const box = $('#seatCard');
+    if (!box) return;
+    const s = S.seat;
+    if (!s) {
+      box.className = 'seat-card empty';
+      box.innerHTML = `<div>${I.seat}<div>Tap an open seat on the aircraft</div><div style="font-size:12px;margin-top:4px;color:var(--faint)">Scroll to walk the cabin · ⌃ scroll to zoom</div></div>`;
+      return;
+    }
+    box.className = 'seat-card';
+    box.innerHTML = `
+      <div class="seat-big"><div class="num">${s.id}</div><div class="what"><b>${s.type} seat</b><span>Row ${s.row} · ${s.cabinName}${s.tier && s.cabin === 'Y' ? ' · ' + s.tier : ''}</span></div></div>
+      <div class="seat-price">${s.price ? '+' + NB.money(s.price) : 'Included'}<small>${s.price ? 'seat fee' : 'with fare'}</small></div>
+      <div class="seat-feats">${seatFeatures(s).map(([t, g]) => `<span class="${g ? 'g' : ''}">${t}</span>`).join('')}</div>`;
+  }
+  function pickSeat(seat) {
+    if (S.step !== 'seat') return;
+    const changed = seat.cabin !== S.cabin;
+    S.seat = seat;
+    S.cabin = seat.cabin;
+    S.cabinName = seat.cabinName;
+    NB.Plane.select(seat.id);
+    renderSeatCard();
+    const btn = $('#toDetails');
+    if (btn) btn.disabled = false;
+    if (changed) {
+      $$('#jump .chip').forEach((c) => c.classList.toggle('on', c.dataset.jump === seat.cabin));
+      const sub = $('#seatSub');
+      if (sub) sub.textContent = `${S.cabinName} · tap any open seat on the aircraft`;
+    }
+    syncPass();
+  }
+  function bestSeat() {
+    const pool = S.map.rows.filter((r) => r.cabin === S.cabin).flatMap((r) => r.seats).filter((s) => !s.taken);
+    if (!pool.length) return null;
+    const score = (s) => (s.type === 'Window' ? 30 : s.type === 'Aisle' ? 18 : 0) + (s.extra ? 25 : 0) - (s.row - pool[0].row) * 0.8 - s.price * 0.2;
+    return pool.sort((a, b) => score(b) - score(a))[0];
+  }
+
+  /* ---------- bindings ---------- */
+  const BIND = {
+    search() {
+      const from = $('#from'), to = $('#to');
+      const sync = () => { S.fromCode = from.value; S.toCode = to.value; $('#fromCode').textContent = S.fromCode; $('#toCode').textContent = S.toCode; };
+      from.addEventListener('change', sync);
+      to.addEventListener('change', sync);
+      $('#date').addEventListener('change', (e) => { if (e.target.value) S.date = e.target.value; });
+      $('#swap').addEventListener('click', (e) => { e.preventDefault(); [from.value, to.value] = [to.value, from.value]; sync(); });
+      $$('[data-route]').forEach((b) => b.addEventListener('click', () => {
+        const [a, c] = b.dataset.route.split('-');
+        from.value = a; to.value = c; sync();
+        $$('[data-route]').forEach((x) => x.classList.toggle('on', x === b));
+      }));
+      $('#searchBtn').addEventListener('click', search);
+    },
+    flights() {
+      $$('.flight').forEach((b) => {
+        const f = S.flights[+b.dataset.i];
+        b.addEventListener('mouseenter', () => renderRoute(f));
+        b.addEventListener('click', () => chooseFlight(f));
+      });
+    },
+    aircraft() {
+      $$('.cabin').forEach((b) => b.addEventListener('click', () => {
+        if (busy) return;
+        const c = S.flight.aircraft.cabins.find((k) => k.id === b.dataset.c);
+        S.cabin = c.id; S.cabinName = c.name;
+        b.classList.add('on');
+        NB.Plane.setMode('cabin', { cabin: c.id });
+        go('seat');
+      }));
+    },
+    seat() {
+      renderSeatCard();
+      if (S.seat) NB.Plane.select(S.seat.id);
+      $$('#jump .chip').forEach((c) => c.addEventListener('click', () => NB.Plane.focusCabin(c.dataset.jump)));
+      $('#bestBtn').addEventListener('click', () => {
+        const s = bestSeat();
+        if (!s) return toast('No open seats left in this cabin');
+        NB.Plane.focusSeat(s.id);
+        pickSeat(s);
+      });
+      $('#toDetails').addEventListener('click', () => { if (S.seat) go('details'); });
+    },
+    details() {
+      const bagNote = () => {
+        const incl = S.cabin === 'J' ? 2 : S.cabin === 'W' ? 1 : 0;
+        $('#bagNote').textContent = incl ? `${incl} included with ${S.cabinName}` : 'First bag $35, then $45 each';
+      };
+      bagNote();
+      ['first', 'last', 'email'].forEach((k) => $('#' + k).addEventListener('input', (e) => {
+        S.pax[k] = e.target.value.trim();
+        e.target.closest('.field').classList.remove('invalid');
+        syncPass();
+      }));
+      $$('[data-meal]').forEach((b) => b.addEventListener('click', () => {
+        S.meal = b.dataset.meal;
+        $$('[data-meal]').forEach((x) => x.classList.toggle('on', x === b));
+      }));
+      $('#bagMinus').addEventListener('click', () => { S.bags = Math.max(0, S.bags - 1); $('#bagN').textContent = S.bags; });
+      $('#bagPlus').addEventListener('click', () => { S.bags = Math.min(3, S.bags + 1); $('#bagN').textContent = S.bags; });
+      $('#toReview').addEventListener('click', () => {
+        let ok = true;
+        [['first', (v) => v.length > 0], ['last', (v) => v.length > 0], ['email', (v) => /^\S+@\S+\.\S+$/.test(v)]].forEach(([k, test]) => {
+          if (!test(S.pax[k])) { ok = false; $('#' + k).closest('.field').classList.add('invalid'); }
+        });
+        if (ok) go('review'); else toast('Please fill in your name and a valid email');
+      });
+      NB.Plane.focusSeat(S.seat.id);
+    },
+    review() {
+      $('#agree').addEventListener('change', (e) => { $('#payBtn').disabled = !e.target.checked; });
+      $('#payBtn').addEventListener('click', pay);
+    },
+  };
+
+  /* ---------- transitions ---------- */
+  function search() {
+    if (S.fromCode === S.toCode) return toast('Pick two different airports');
+    S.from = NB.airports[S.fromCode];
+    S.to = NB.airports[S.toCode];
+    S.flights = NB.searchFlights(S.fromCode, S.toCode, S.date);
+    NB.Globe.setRoute(S.from, S.to);
+    renderRoute();
+    NB.Sky.tilt(0.12);
+    go('flights');
+  }
+
+  function chooseFlight(f) {
+    if (busy) return;
+    busy = true;
+    S.flight = f;
+    S.map = NB.buildSeatMap(f.aircraft, f);
+    S.cabin = null; S.seat = null;
+    renderRoute(f);
+    renderAircraftCard();
+    document.body.classList.add('diving');
+    go('aircraft');
+    NB.Sky.dive(() => {
+      NB.Plane.build(f.aircraft, S.map, f);
+      updateInsets();
+      NB.Plane.setMode('arrive');
+    }).then(() => {
+      document.body.classList.remove('diving');
+      busy = false;
+    });
+  }
+
+  function pay() {
+    if (busy) return;
+    busy = true;
+    const btn = $('#payBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spin"></span> Issuing your boarding pass…';
+    setTimeout(() => {
+      const rnd = NB.rng(NB.hash(S.flight.id + S.seat.id + S.pax.last));
+      const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const pnr = Array.from({ length: 6 }, () => (rnd() < 0.3 ? String(Math.floor(rnd() * 10)) : L[Math.floor(rnd() * L.length)])).join('');
+      S.ticket = { pnr, gate: 'ABCD'[Math.floor(rnd() * 4)] + (2 + Math.floor(rnd() * 46)), code: pnr + S.seat.id };
+      go('board');
+      NB.Plane.setMode('depart');
+      NB.Sky.rise(true, () => NB.Plane.setMode('hidden')).then(() => { busy = false; });
+      setTimeout(() => NB.Pass.setFull(true), 500);
+      setTimeout(() => toast(`Booking confirmed · reference <b style="font-family:var(--mono);color:var(--accent)">${pnr}</b>`), 1600);
+    }, 1400);
+  }
+
+  function reset() {
+    if (busy) return;
+    busy = true;
+    Object.assign(S, { from: null, to: null, flights: [], flight: null, map: null, cabin: null, cabinName: null, seat: null, pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 1, ticket: null });
+    NB.Pass.reset();
+    NB.Sky.rise(false).then(() => { busy = false; });
+    go('search');
+  }
+
+  /* ---------- boot ---------- */
+  NB.Sky.init($('#sky'));
+  NB.Globe.init($('#globe'), (t) => NB.Profile.progress(t));
+  NB.Profile.init($('#profile'));
+  NB.Pass.init($('#pass'));
+  NB.Plane.init($('#stage'), {
+    pick: pickSeat,
+    hover: (s, x, y) => {
+      const tip = $('#tip');
+      if (!s) { tip.classList.remove('on'); return; }
+      const fee = s.taken ? '<span class="tk">Taken</span>' : s.price ? `<span class="tp">+$${s.price}</span>` : '<span class="tp">Included</span>';
+      tip.innerHTML = `<b>${s.id}</b>${s.type} · ${s.cabinName}${s.extra ? ' · Extra legroom' : ''} · ${fee}`;
+      tip.style.left = x + 'px';
+      tip.style.top = y + 'px';
+      tip.classList.add('on');
+    },
+  });
+  $('#againBtn').addEventListener('click', reset);
+  $('#walletBtn').addEventListener('click', () => toast('Added to Wallet (demo)'));
+  window.addEventListener('resize', updateInsets);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && S.step === 'search' && !busy && document.activeElement.tagName !== 'BUTTON') search();
+  });
+  go('search');
+})();

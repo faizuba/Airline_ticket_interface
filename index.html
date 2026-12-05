@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nimbus Air — Book your flight</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body data-step="search">
+  <!-- Scene layers -->
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <svg id="stage" xmlns="http://www.w3.org/2000/svg" aria-label="Aircraft seat map"></svg>
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" class="brand-mark" aria-hidden="true">
+        <defs>
+          <linearGradient id="bm" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff7a45"/>
+          </linearGradient>
+        </defs>
+        <circle cx="16" cy="16" r="15" fill="none" stroke="url(#bm)" stroke-width="2"/>
+        <path d="M7 19c4-1 6-6 9-6s4 3 9 2" fill="none" stroke="url(#bm)" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="22" cy="10" r="2.4" fill="url(#bm)"/>
+      </svg>
+      <span class="brand-name">NIMBUS<em>AIR</em></span>
+    </div>
+    <ol class="steps" id="steps"></ol>
+    <div class="topbar-meta"><span>USD</span><span class="dot"></span><span>EN</span></div>
+  </header>
+
+  <!-- Hero copy (search step) -->
+  <section class="hero" id="hero">
+    <p class="eyebrow"><span class="live"></span>Cruising at 38,000 ft</p>
+    <h1>Fly above<br><span>it all.</span></h1>
+    <p class="lede">Pick a route, then drop through the clouds onto your actual aircraft and choose the exact seat you'll sit in.</p>
+  </section>
+
+  <!-- Left HUD: route + aircraft -->
+  <aside class="hud" id="hud">
+    <div class="card route-card">
+      <div class="card-head">
+        <span>Flight path</span>
+        <span class="tag" id="routeDir">—</span>
+      </div>
+      <div class="globe-wrap">
+        <canvas id="globe"></canvas>
+      </div>
+      <div class="stats" id="routeStats"></div>
+      <div class="profile-wrap">
+        <svg id="profile" viewBox="0 0 300 70"></svg>
+        <div class="profile-labels" id="profileLabels"></div>
+      </div>
+    </div>
+    <div class="card aircraft-card" id="aircraftCard"></div>
+  </aside>
+
+  <!-- Booking panel -->
+  <main class="panel" id="panel">
+    <div class="panel-inner" id="panelInner"></div>
+  </main>
+
+  <!-- Boarding pass that builds as you book -->
+  <div class="pass" id="pass" aria-live="polite"></div>
+
+  <!-- Overlays -->
+  <div class="tooltip" id="tip"></div>
+  <div class="cam-hint" id="camHint">
+    <svg viewBox="0 0 24 24"><path d="M12 3v18M12 3l-4 4M12 3l4 4M12 21l-4-4M12 21l4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    Scroll or drag to walk the cabin
+  </div>
+  <div class="final-actions" id="finalActions">
+    <button class="btn ghost" id="walletBtn">Add to Wallet</button>
+    <button class="btn primary" id="againBtn">Book another flight</button>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/geo.js"></script>
+  <script src="js/sky.js"></script>
+  <script src="js/plane.js"></script>
+  <script src="js/pass.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

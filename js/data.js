@@ -1,0 +1,325 @@
+/* ==========================================================
+   Nimbus Air — data: utils, airports, aircraft, flights, seat maps
+   ========================================================== */
+(function () {
+  const NB = (window.NB = window.NB || {});
+
+  /* ---------- small utils ---------- */
+  NB.hash = (str) => {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  };
+  NB.rng = (seed) => {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  NB.clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  NB.lerp = (a, b, t) => a + (b - a) * t;
+  NB.easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  NB.easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  NB.money = (n) => '$' + Math.round(n).toLocaleString('en-US');
+  NB.fmtDur = (min) => `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`;
+
+  /* ---------- geo ---------- */
+  const rad = (d) => (d * Math.PI) / 180;
+  const deg = (r) => (r * 180) / Math.PI;
+  NB.rad = rad; NB.deg = deg;
+  NB.distanceKm = (a, b) => {
+    const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(h));
+  };
+  NB.bearing = (a, b) => {
+    const y = Math.sin(rad(b.lon - a.lon)) * Math.cos(rad(b.lat));
+    const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
+    return (deg(Math.atan2(y, x)) + 360) % 360;
+  };
+  NB.compass = (b) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8];
+  const toVec = (p) => [Math.cos(rad(p.lat)) * Math.cos(rad(p.lon)), Math.cos(rad(p.lat)) * Math.sin(rad(p.lon)), Math.sin(rad(p.lat))];
+  const fromVec = (v) => ({ lat: deg(Math.atan2(v[2], Math.hypot(v[0], v[1]))), lon: deg(Math.atan2(v[1], v[0])) });
+  /** Great-circle points between a and b (spherical linear interpolation). */
+  NB.gcPoints = (a, b, n) => {
+    const va = toVec(a), vb = toVec(b);
+    const d = Math.acos(NB.clamp(va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2], -1, 1));
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      if (d < 1e-6) { out.push({ lat: a.lat, lon: a.lon }); continue; }
+      const s1 = Math.sin((1 - t) * d) / Math.sin(d), s2 = Math.sin(t * d) / Math.sin(d);
+      out.push(fromVec([va[0] * s1 + vb[0] * s2, va[1] * s1 + vb[1] * s2, va[2] * s1 + vb[2] * s2]));
+    }
+    return out;
+  };
+
+  /* ---------- time zones ---------- */
+  NB.tzOffsetMin = (tz, date) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(date);
+    const m = {};
+    parts.forEach((p) => (m[p.type] = p.value));
+    const asUTC = Date.UTC(+m.year, +m.month - 1, +m.day, +m.hour % 24, +m.minute, +m.second);
+    return Math.round((asUTC - date.getTime()) / 60000);
+  };
+  /** A Date for wall-clock time hh:mm on dateStr (YYYY-MM-DD) in tz. */
+  NB.zonedDate = (dateStr, hh, mm, tz) => {
+    const [y, mo, d] = dateStr.split('-').map(Number);
+    const guess = Date.UTC(y, mo - 1, d, hh, mm);
+    const off = NB.tzOffsetMin(tz, new Date(guess));
+    return new Date(guess - off * 60000);
+  };
+  NB.fmtTime = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+  NB.fmtDate = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short' }).format(date);
+  NB.fmtDay = (date, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  NB.fmtShortDate = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short' }).format(date).toUpperCase();
+
+  /* ---------- airports ---------- */
+  const ap = (code, city, name, lat, lon, tz) => ({ code, city, name, lat, lon, tz });
+  NB.airports = {
+    JFK: ap('JFK', 'New York', 'John F. Kennedy Intl', 40.6413, -73.7781, 'America/New_York'),
+    LAX: ap('LAX', 'Los Angeles', 'Los Angeles Intl', 33.9416, -118.4085, 'America/Los_Angeles'),
+    SFO: ap('SFO', 'San Francisco', 'San Francisco Intl', 37.6213, -122.379, 'America/Los_Angeles'),
+    ORD: ap('ORD', 'Chicago', "O'Hare Intl", 41.9742, -87.9073, 'America/Chicago'),
+    MIA: ap('MIA', 'Miami', 'Miami Intl', 25.7959, -80.287, 'America/New_York'),
+    YYZ: ap('YYZ', 'Toronto', 'Toronto Pearson', 43.6777, -79.6248, 'America/Toronto'),
+    LHR: ap('LHR', 'London', 'Heathrow', 51.47, -0.4543, 'Europe/London'),
+    CDG: ap('CDG', 'Paris', 'Charles de Gaulle', 49.0097, 2.5479, 'Europe/Paris'),
+    AMS: ap('AMS', 'Amsterdam', 'Schiphol', 52.3105, 4.7683, 'Europe/Amsterdam'),
+    FRA: ap('FRA', 'Frankfurt', 'Frankfurt am Main', 50.0379, 8.5622, 'Europe/Berlin'),
+    DXB: ap('DXB', 'Dubai', 'Dubai Intl', 25.2532, 55.3657, 'Asia/Dubai'),
+    SIN: ap('SIN', 'Singapore', 'Changi', 1.3644, 103.9915, 'Asia/Singapore'),
+    HKG: ap('HKG', 'Hong Kong', 'Hong Kong Intl', 22.308, 113.9185, 'Asia/Hong_Kong'),
+    HND: ap('HND', 'Tokyo', 'Haneda', 35.5494, 139.7798, 'Asia/Tokyo'),
+    SYD: ap('SYD', 'Sydney', 'Kingsford Smith', -33.9399, 151.1753, 'Australia/Sydney'),
+  };
+
+  /* ---------- aircraft ----------
+     Geometry in metres. wing.rootLE is the wing-root leading edge as a fraction of length.
+     Cabin layouts use '|' for aisles; rows are inclusive. */
+  const perksJ_long = ['Lie-flat suite', 'Direct aisle access', 'Lounge', 'Priority boarding'];
+  const perksW = ['Wider recliner', 'Leg rest', 'Premium dining', '2 bags'];
+  const perksY = ['Seatback screen', 'Meals included', 'USB-C power'];
+  NB.aircraft = {
+    A220: {
+      id: 'A220', maker: 'Airbus', name: 'A220-300', nick: '', body: 'narrow',
+      length: 38.7, span: 35.1, fusW: 3.7, mach: 0.78, cruiseKmh: 829, range: 6300, ceiling: 41000,
+      engines: '2 × Pratt & Whitney PW1500G', engShort: 'PW1500G',
+      blurb: 'Whisper-quiet geared turbofans and a 2-3 layout, so only one middle seat per row.',
+      wing: { rootLE: 0.4, root: 6.2, tip: 1.5, sweep: 26, kink: 0.34, eng: 0.33, nacL: 4.8, nacW: 2.2, tipStyle: 'plain' },
+      cabins: [
+        { id: 'J', name: 'Business', layout: 'AC|DF', rows: [1, 3], pitch: 0.97, fareMult: 2.9, perks: ['2-2 recliner', 'Lounge', 'Priority boarding'] },
+        { id: 'Y', name: 'Economy', layout: 'AC|DEF', rows: [5, 28], pitch: 0.79, exits: [11], skip: [13], fareMult: 1, perks: perksY },
+      ],
+    },
+    A21N: {
+      id: 'A21N', maker: 'Airbus', name: 'A321neo', nick: '', body: 'narrow',
+      length: 44.51, span: 35.8, fusW: 3.95, mach: 0.78, cruiseKmh: 833, range: 7400, ceiling: 39800,
+      engines: '2 × CFM LEAP-1A', engShort: 'LEAP-1A',
+      blurb: 'The long, efficient single-aisle workhorse. Sharklet wingtips trim fuel burn by up to 4%.',
+      wing: { rootLE: 0.375, root: 6.4, tip: 1.6, sweep: 26, kink: 0.34, eng: 0.34, nacL: 5.2, nacW: 2.5, tipStyle: 'sharklet' },
+      cabins: [
+        { id: 'J', name: 'Business', layout: 'AC|DF', rows: [1, 4], pitch: 1.0, fareMult: 3.1, perks: ['2-2 recliner', 'Lounge', 'Priority boarding'] },
+        { id: 'Y', name: 'Economy', layout: 'ABC|DEF', rows: [7, 36], pitch: 0.79, exits: [12, 25], skip: [13], fareMult: 1, perks: perksY },
+      ],
+    },
+    B789: {
+      id: 'B789', maker: 'Boeing', name: '787-9', nick: 'Dreamliner', body: 'wide',
+      length: 62.8, span: 60.1, fusW: 5.77, mach: 0.85, cruiseKmh: 903, range: 14010, ceiling: 43000,
+      engines: '2 × GE GEnx-1B', engShort: 'GEnx-1B',
+      blurb: 'Carbon-composite fuselage, bigger dimmable windows and a lower cabin altitude, so you land less tired.',
+      wing: { rootLE: 0.37, root: 11.2, tip: 2.0, sweep: 32, kink: 0.34, eng: 0.31, nacL: 7.2, nacW: 3.4, tipStyle: 'raked' },
+      cabins: [
+        { id: 'J', name: 'Business', layout: 'A|EF|K', rows: [1, 8], pitch: 1.95, fareMult: 4.6, perks: perksJ_long },
+        { id: 'W', name: 'Premium Economy', layout: 'AC|DEF|HK', rows: [20, 25], pitch: 0.97, fareMult: 1.8, perks: perksW },
+        { id: 'Y', name: 'Economy', layout: 'ABC|DEF|HJK', rows: [30, 53], pitch: 0.79, exits: [30, 42], fareMult: 1, perks: perksY },
+      ],
+    },
+    A359: {
+      id: 'A359', maker: 'Airbus', name: 'A350-900', nick: 'XWB', body: 'wide',
+      length: 66.8, span: 64.75, fusW: 5.96, mach: 0.85, cruiseKmh: 903, range: 15000, ceiling: 43100,
+      engines: '2 × Rolls-Royce Trent XWB', engShort: 'Trent XWB',
+      blurb: 'Extra-wide body with near-vertical sidewalls and curved, morphing wingtips built for ultra-long haul.',
+      wing: { rootLE: 0.37, root: 11.8, tip: 2.0, sweep: 31, kink: 0.34, eng: 0.31, nacL: 7.6, nacW: 3.6, tipStyle: 'curved' },
+      cabins: [
+        { id: 'J', name: 'Business', layout: 'A|EF|K', rows: [1, 10], pitch: 1.9, fareMult: 4.8, perks: perksJ_long },
+        { id: 'W', name: 'Premium Economy', layout: 'AC|DEFG|HK', rows: [20, 24], pitch: 0.97, fareMult: 1.85, perks: perksW },
+        { id: 'Y', name: 'Economy', layout: 'ABC|DEF|HJK', rows: [30, 55], pitch: 0.79, exits: [30, 44], fareMult: 1, perks: perksY },
+      ],
+    },
+    B77W: {
+      id: 'B77W', maker: 'Boeing', name: '777-300ER', nick: '', body: 'wide',
+      length: 73.9, span: 64.8, fusW: 6.2, mach: 0.84, cruiseKmh: 905, range: 13650, ceiling: 43100,
+      engines: '2 × GE90-115B', engShort: 'GE90-115B',
+      blurb: 'The big twin. Its GE90 engines are as wide as a 737 fuselage. 3-4-3 in economy.',
+      wing: { rootLE: 0.375, root: 12.8, tip: 2.3, sweep: 32, kink: 0.34, eng: 0.3, nacL: 8.0, nacW: 4.2, tipStyle: 'raked' },
+      cabins: [
+        { id: 'J', name: 'Business', layout: 'A|EF|K', rows: [1, 12], pitch: 1.9, fareMult: 4.7, perks: perksJ_long },
+        { id: 'Y', name: 'Economy', layout: 'ABC|DEFG|HJK', rows: [30, 62], pitch: 0.79, exits: [30, 46], fareMult: 1, perks: perksY },
+      ],
+    },
+  };
+  NB.cabinColor = { J: '#ffd894', W: '#b7a6ff', Y: '#6fe3ff' };
+  NB.seatCount = (ac) => ac.cabins.reduce((s, c) => {
+    const rows = c.rows[1] - c.rows[0] + 1 - (c.skip ? c.skip.length : 0);
+    return s + rows * c.layout.replace(/\|/g, '').length;
+  }, 0);
+  NB.cfgString = (c) => c.layout.split('|').map((g) => g.length).join('-');
+
+  /* ---------- flight search ---------- */
+  NB.searchFlights = (fromCode, toCode, dateStr) => {
+    const A = NB.airports[fromCode], B = NB.airports[toCode];
+    const dist = NB.distanceKm(A, B);
+    const brg = NB.bearing(A, B);
+    const eastbound = brg < 180;
+    const rnd = NB.rng(NB.hash(fromCode + toCode + dateStr));
+    const all = Object.values(NB.aircraft);
+    let fleet;
+    if (dist < 2200) fleet = all.filter((a) => a.body === 'narrow');
+    else if (dist < 5600) fleet = [NB.aircraft.A21N, NB.aircraft.B789, NB.aircraft.A359];
+    else fleet = all.filter((a) => a.body === 'wide');
+    fleet = fleet.filter((a) => a.range >= dist * 1.04);
+    if (!fleet.length) fleet = [NB.aircraft.A359];
+
+    const slots = dist > 7000
+      ? [[8, 10], [11, 35], [14, 5], [19, 50], [22, 40]]
+      : [[6, 40], [9, 15], [12, 50], [16, 5], [19, 30]];
+    const count = 4 + (rnd() > 0.45 ? 1 : 0);
+    const off = Math.floor(rnd() * fleet.length);
+    const levels = eastbound ? [350, 370, 390, 410] : [340, 360, 380, 400];
+
+    return slots.slice(0, count).map((s, i) => {
+      const ac = fleet[(i + off) % fleet.length];
+      const wind = eastbound ? 0.94 : 1.07;
+      const blockMin = Math.round((dist / ac.cruiseKmh * 60 * wind + 30 + rnd() * 12) / 5) * 5;
+      const dep = NB.zonedDate(dateStr, s[0], s[1] + Math.floor(rnd() * 3) * 5, A.tz);
+      const arr = new Date(dep.getTime() + blockMin * 60000);
+      const base = 59 + dist * 0.078;
+      const mult = 0.86 + rnd() * 0.38 + (s[0] >= 17 ? 0.05 : 0);
+      const fares = {};
+      ac.cabins.forEach((c) => { fares[c.id] = Math.round((base * mult * c.fareMult) / 10) * 10 - 1; });
+      let fl = dist < 900 ? (eastbound ? 330 : 320) : levels[Math.floor(rnd() * 3)];
+      fl = Math.min(fl, Math.floor(ac.ceiling / 1000 / 2) * 20 + (eastbound ? -10 : 0));
+      const num = 100 + Math.floor(rnd() * 880);
+      return {
+        id: `${fromCode}${toCode}${dateStr}${i}`,
+        number: `NX ${num}`,
+        aircraft: ac, from: A, to: B, dateStr,
+        dep, arr, blockMin, dist, bearing: brg, eastbound,
+        fl, fares,
+        left: Object.fromEntries(ac.cabins.map((c) => [c.id, 3 + Math.floor(rnd() * 14)])),
+        dayDiff: dayDiff(dep, A.tz, arr, B.tz),
+      };
+    });
+  };
+  function dayDiff(d1, tz1, d2, tz2) {
+    const a = new Date(NB.fmtDay(d1, tz1)), b = new Date(NB.fmtDay(d2, tz2));
+    return Math.round((b - a) / 86400000);
+  }
+
+  /* ---------- seat map ----------
+     Produces geometry (metres, nose at y=0, centreline x=0) for every seat. */
+  NB.buildSeatMap = (ac, flight) => {
+    const rnd = NB.rng(NB.hash(flight.id + ac.id + 'seats'));
+    const L = ac.length, fw = ac.fusW;
+    const wi = fw * 0.86;
+    const start = fw * 1.55 + 2.4;
+    const end = L * 0.785;
+
+    const items = [];
+    ac.cabins.forEach((c, ci) => {
+      if (ci > 0) items.push({ t: 'gap', len: 2.6, galley: true, door: true });
+      for (let r = c.rows[0]; r <= c.rows[1]; r++) {
+        if (c.skip && c.skip.includes(r)) continue;
+        const exit = !!(c.exits && c.exits.includes(r) && r !== c.rows[0]);
+        if (exit) items.push({ t: 'gap', len: 1.2, door: true });
+        items.push({ t: 'row', c, num: r, exit: exit || (c.exits && c.exits.includes(r)) });
+      }
+    });
+    const natural = items.reduce((s, it) => s + (it.t === 'gap' ? it.len : it.c.pitch), 0);
+    let k = (end - start) / natural;
+    let y = start;
+    if (k > 1.12) { y += ((end - start) - natural * 1.12) / 2; k = 1.12; }
+
+    const map = { wi, start, end, rows: [], doors: [start - 1.4], galleys: [{ y0: start - 2.3, y1: start - 0.3 }], cabins: [], seats: {} };
+    let cur = null;
+    items.forEach((it) => {
+      if (it.t === 'gap') {
+        const len = it.len * k;
+        if (it.door) map.doors.push(y + len / 2);
+        if (it.galley) map.galleys.push({ y0: y + 0.25, y1: y + len - 0.25 });
+        y += len;
+        return;
+      }
+      const c = it.c;
+      const pitch = c.pitch * k;
+      if (!cur || cur.id !== c.id) {
+        cur = { id: c.id, name: c.name, cfg: NB.cfgString(c), y0: y, y1: y, first: it.num, aisles: [] };
+        map.cabins.push(cur);
+      }
+      const groups = c.layout.split('|');
+      const nSeats = groups.join('').length;
+      const aisleW = c.id === 'J' ? wi * 0.13 : Math.max(0.42, wi * 0.085);
+      const slotW = (wi - (groups.length - 1) * aisleW) / nSeats;
+      const cy = y + pitch / 2;
+      const row = { num: it.num, y: cy, pitch, cabin: c.id, exit: it.exit, seats: [] };
+      const firstOfCabin = it.num === c.rows[0];
+      const rowsIntoCabin = it.num - c.rows[0];
+      let x = -wi / 2;
+      groups.forEach((g, gi) => {
+        for (let si = 0; si < g.length; si++) {
+          const letter = g[si];
+          const window = (gi === 0 && si === 0) || (gi === groups.length - 1 && si === g.length - 1);
+          const aisle = (si === g.length - 1 && gi < groups.length - 1) || (si === 0 && gi > 0);
+          const type = window ? 'Window' : aisle ? 'Aisle' : 'Middle';
+          const extra = c.id !== 'J' && (it.exit || firstOfCabin);
+          const prem = c.id !== 'Y';
+          let price = 0, tier = 'Standard';
+          if (c.id === 'Y') {
+            if (extra) { price = 59; tier = 'Extra legroom'; }
+            else if (rowsIntoCabin < 5) { price = 29; tier = 'Preferred'; }
+            else if (type !== 'Middle') { price = 15; tier = 'Standard'; }
+          } else tier = c.id === 'J' ? 'Suite' : 'Premium';
+          const fullness = c.id === 'J' ? 0.34 : c.id === 'W' ? 0.42 : 0.48 + (type === 'Middle' ? -0.12 : 0.08);
+          const seat = {
+            id: `${it.num}${letter}`, row: it.num, letter, cabin: c.id, cabinName: c.name,
+            x: x + slotW / 2, y: cy,
+            w: slotW * (c.id === 'J' ? 0.72 : 0.84),
+            l: pitch * (c.id === 'J' ? 0.8 : c.id === 'W' ? 0.7 : 0.66),
+            type, extra, prem, price, tier,
+            taken: rnd() < fullness,
+            exitRow: it.exit,
+          };
+          row.seats.push(seat);
+          map.seats[seat.id] = seat;
+          x += slotW;
+        }
+        if (gi < groups.length - 1) {
+          if (firstOfCabin) cur.aisles.push(x + aisleW / 2);
+          x += aisleW;
+        }
+      });
+      map.rows.push(row);
+      y += pitch;
+      cur.y1 = y;
+    });
+    map.doors.push(y + 1.2);
+    map.galleys.push({ y0: y + 0.3, y1: Math.min(y + 2.6, L * 0.86) });
+    return map;
+  };
+
+  /** Boarding group from seat. */
+  NB.boardingGroup = (seat) => {
+    if (!seat) return '—';
+    if (seat.cabin === 'J') return '1';
+    if (seat.cabin === 'W') return '2';
+    if (seat.extra) return '3';
+    return seat.type === 'Window' ? '4' : seat.row % 2 ? '5' : '4';
+  };
+})();
