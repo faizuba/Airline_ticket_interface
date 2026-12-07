@@ -336,6 +336,15 @@
     if (c) { tgt.y = c.y0 + (free().h / 2) / cam.ppm - 1.2; clampTgt(); }
   };
 
+  /** Dim every seat that is taken or fails the test. Pass null to clear. */
+  P.filter = (test) => {
+    if (!map) return;
+    world.querySelectorAll('.seat').forEach((node) => {
+      const s = map.seats[node.getAttribute('data-id')];
+      node.classList.toggle('dim', !!test && (s.taken || !test(s)));
+    });
+  };
+
   P.select = (id) => {
     if (!map) return;
     world.querySelectorAll('.seat.sel').forEach((e) => e.classList.remove('sel'));

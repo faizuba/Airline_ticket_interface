@@ -26,7 +26,7 @@
     from: null, to: null, flights: [], flight: null, map: null,
     cabin: null, cabinName: null, seat: null,
     pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 1, ticket: null,
-    sort: 'time',
+    sort: 'time', seatFilter: null,
   };
   let busy = false;
   const inner = $('#panelInner');
@@ -96,7 +96,7 @@
       S.flight = null; S.cabin = null; S.seat = null;
       NB.Sky.rise(false, () => NB.Plane.setMode('hidden')).then(() => { busy = false; NB.Sky.tilt(0.12); });
       go('flights');
-    } else if (s === 'seat') { S.seat = null; S.cabin = null; NB.Plane.select(null); NB.Plane.setMode('reveal'); go('aircraft'); }
+    } else if (s === 'seat') { S.seat = null; S.cabin = null; NB.Plane.select(null); NB.Plane.filter(null); NB.Plane.setMode('reveal'); go('aircraft'); }
     else if (s === 'details') { NB.Plane.setMode('cabin', { seat: S.seat.id }); go('seat'); }
     else if (s === 'review') go('details');
   }
@@ -219,6 +219,8 @@
     seat: () => `
       <div class="ph">${backBtn}<div style="flex:1"><h2>Choose your seat</h2><p id="seatSub">${S.cabinName} · tap any open seat on the aircraft</p></div></div>
       <div class="chips" id="jump" style="margin-bottom:14px">${S.map.cabins.map((c) => `<button class="chip ${c.id === S.cabin ? 'on' : ''}" data-jump="${c.id}">${c.name}</button>`).join('')}</div>
+      <div class="sortbar wrap" id="filters" role="group" aria-label="Show only these seats"><span>Show</span>${Object.entries(FILTERS).map(([k, v]) => `<button class="chip" data-filter="${k}" aria-pressed="false">${v.label}</button>`).join('')}</div>
+      <p class="filter-count" id="filterCount" aria-live="polite"></p>
       <div id="seatCard"></div>
       <div class="row-actions"><button class="btn ghost" id="bestBtn">${I.spark} Pick the best seat for me</button></div>
       <p class="section-label">Legend</p>
@@ -324,14 +326,32 @@
     const btn = $('#toDetails');
     if (btn) btn.disabled = false;
     if (changed) {
+      applyFilter();
       $$('#jump .chip').forEach((c) => c.classList.toggle('on', c.dataset.jump === seat.cabin));
       const sub = $('#seatSub');
       if (sub) sub.textContent = `${S.cabinName} · tap any open seat on the aircraft`;
     }
     syncPass();
   }
+  const FILTERS = {
+    window: { label: 'Window', noun: ['window seat', 'window seats'], test: (s) => s.type === 'Window' },
+    aisle: { label: 'Aisle', noun: ['aisle seat', 'aisle seats'], test: (s) => s.type === 'Aisle' },
+    legroom: { label: 'Extra legroom', noun: ['extra-legroom seat', 'extra-legroom seats'], test: (s) => s.extra || s.cabin === 'J' },
+    free: { label: 'No seat fee', noun: ['free seat', 'free seats'], test: (s) => !s.price },
+  };
+  const openSeats = (test) => S.map.rows.filter((r) => r.cabin === S.cabin).flatMap((r) => r.seats).filter((s) => !s.taken && (!test || test(s)));
+  function applyFilter() {
+    const f = S.seatFilter && FILTERS[S.seatFilter];
+    NB.Plane.filter(f ? f.test : null);
+    $$('[data-filter]').forEach((b) => { const on = b.dataset.filter === S.seatFilter; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    const out = $('#filterCount');
+    if (!out) return;
+    const n = f ? openSeats(f.test).length : 0;
+    out.textContent = f ? `${n} ${f.noun[n === 1 ? 0 : 1]} open in ${S.cabinName}` : '';
+  }
   function bestSeat() {
-    const pool = S.map.rows.filter((r) => r.cabin === S.cabin).flatMap((r) => r.seats).filter((s) => !s.taken);
+    const f = S.seatFilter && FILTERS[S.seatFilter];
+    const pool = openSeats(f && f.test);
     if (!pool.length) return null;
     const score = (s) => (s.type === 'Window' ? 30 : s.type === 'Aisle' ? 18 : 0) + (s.extra ? 25 : 0) - (s.row - pool[0].row) * 0.8 - s.price * 0.2;
     return pool.sort((a, b) => score(b) - score(a))[0];
@@ -389,9 +409,14 @@
       renderSeatCard();
       if (S.seat) NB.Plane.select(S.seat.id);
       $$('#jump .chip').forEach((c) => c.addEventListener('click', () => NB.Plane.focusCabin(c.dataset.jump)));
+      applyFilter();
+      $$('[data-filter]').forEach((b) => b.addEventListener('click', () => {
+        S.seatFilter = S.seatFilter === b.dataset.filter ? null : b.dataset.filter;
+        applyFilter();
+      }));
       $('#bestBtn').addEventListener('click', () => {
         const s = bestSeat();
-        if (!s) return toast('No open seats left in this cabin');
+        if (!s) return toast(S.seatFilter ? 'No open seats match that filter in this cabin' : 'No open seats left in this cabin');
         NB.Plane.focusSeat(s.id);
         pickSeat(s);
       });
@@ -421,6 +446,7 @@
         });
         if (ok) go('review'); else toast('Please fill in your name and a valid email');
       });
+      NB.Plane.filter(null);
       NB.Plane.focusSeat(S.seat.id);
     },
     review() {
@@ -447,7 +473,7 @@
     busy = true;
     S.flight = f;
     S.map = NB.buildSeatMap(f.aircraft, f);
-    S.cabin = null; S.seat = null;
+    S.cabin = null; S.seat = null; S.seatFilter = null;
     renderRoute(f);
     renderAircraftCard();
     document.body.classList.add('diving');
