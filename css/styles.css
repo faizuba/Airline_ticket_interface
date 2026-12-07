@@ -199,6 +199,25 @@ body[data-step="seat"] .cam-hint { opacity: 1; transform: none; }
 }
 body[data-step="board"] .final-actions { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 
+.countdown {
+  position: fixed; z-index: 25;
+  left: 50%; bottom: calc(7vh + 70px);
+  transform: translate(-50%, 20px);
+  text-align: center;
+  opacity: 0; pointer-events: none;
+  transition: all .8s var(--ease) .7s;
+}
+body[data-step="board"] .countdown { opacity: 1; transform: translate(-50%, 0); }
+.cd-segs { display: flex; justify-content: center; gap: 8px; }
+.cd-seg {
+  min-width: 56px; padding: 6px 8px 5px; border-radius: 10px;
+  background: rgba(6, 12, 26, .55); border: 1px solid var(--line);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.cd-seg b { display: block; font-family: var(--mono); font-size: 22px; font-weight: 700; line-height: 1.1; }
+.cd-seg i { display: block; font-style: normal; font-size: 9px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+.cd-sub { margin-top: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+
 .toast {
   position: fixed; z-index: 50; left: 50%; top: 84px;
   transform: translate(-50%, -20px); opacity: 0;

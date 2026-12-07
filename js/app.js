@@ -545,6 +545,7 @@
       const pnr = Array.from({ length: 6 }, () => (rnd() < 0.3 ? String(Math.floor(rnd() * 10)) : L[Math.floor(rnd() * L.length)])).join('');
       S.ticket = { pnr, gate: 'ABCD'[Math.floor(rnd() * 4)] + (2 + Math.floor(rnd() * 46)), code: pnr + S.seat.id };
       go('board');
+      startCountdown();
       NB.Plane.setMode('depart');
       NB.Sky.rise(true, () => NB.Plane.setMode('hidden')).then(() => { busy = false; });
       setTimeout(() => NB.Pass.setFull(true), 500);
@@ -552,11 +553,30 @@
     }, 1400);
   }
 
+  /* ---------- departure countdown ---------- */
+  let countdownTimer = null;
+  function startCountdown() {
+    const el = $('#countdown'), f = S.flight, ticket = S.ticket;
+    const board = new Date(f.dep.getTime() - 40 * 60000);
+    const sub = `until ${f.number} departs · boarding ${NB.fmtTime(board, f.from.tz)} at gate ${ticket.gate}`;
+    const tick = () => {
+      const s = Math.max(0, Math.floor((f.dep - Date.now()) / 1000));
+      if (!s) { el.innerHTML = `<div class="cd-sub">${f.number} has departed</div>`; return stopCountdown(); }
+      const parts = [[Math.floor(s / 86400), 'days'], [Math.floor(s / 3600) % 24, 'hrs'], [Math.floor(s / 60) % 60, 'min'], [s % 60, 'sec']];
+      el.innerHTML = `<div class="cd-segs">${parts.map(([v, l]) => `<span class="cd-seg"><b>${String(v).padStart(2, '0')}</b><i>${l}</i></span>`).join('')}</div><div class="cd-sub">${sub}</div>`;
+    };
+    stopCountdown();
+    tick();
+    countdownTimer = setInterval(tick, 1000);
+  }
+  function stopCountdown() { clearInterval(countdownTimer); countdownTimer = null; }
+
   function reset() {
     if (busy) return;
     busy = true;
     Object.assign(S, { from: null, to: null, flights: [], flight: null, map: null, cabin: null, cabinName: null, seat: null, pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 1, ticket: null });
     NB.Pass.reset();
+    stopCountdown();
     NB.Sky.rise(false).then(() => { busy = false; });
     go('search');
   }
