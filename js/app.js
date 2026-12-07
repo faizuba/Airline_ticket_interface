@@ -26,6 +26,7 @@
     from: null, to: null, flights: [], flight: null, map: null,
     cabin: null, cabinName: null, seat: null,
     pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 1, ticket: null,
+    sort: 'time',
   };
   let busy = false;
   const inner = $('#panelInner');
@@ -140,6 +141,28 @@
       <div class="cfg-legend">${bars.map((b) => `<span><i style="background:${NB.cabinColor[b.c.id]}"></i>${b.c.id} ${NB.cfgString(b.c)}</span>`).join('')}</div>`;
   }
 
+  /* ---------- flight list ---------- */
+  const minFare = (f) => Math.min(...Object.values(f.fares));
+  const SORTS = {
+    time: { label: 'Earliest', fn: (a, b) => a.dep - b.dep },
+    price: { label: 'Cheapest', fn: (a, b) => minFare(a) - minFare(b) || a.dep - b.dep },
+    duration: { label: 'Fastest', fn: (a, b) => a.blockMin - b.blockMin || a.dep - b.dep },
+  };
+  function flightCards() {
+    const cheapest = Math.min(...S.flights.map(minFare));
+    const fastest = Math.min(...S.flights.map((f) => f.blockMin));
+    return S.flights.map((f, i) => ({ f, i })).sort((a, b) => SORTS[S.sort].fn(a.f, b.f)).map(({ f, i }, k) => {
+      const min = minFare(f);
+      const badges = (min === cheapest ? '<span class="badge">Cheapest</span>' : '') + (f.blockMin === fastest ? '<span class="badge fast">Fastest</span>' : '');
+      return `<button class="flight" data-i="${i}" style="animation-delay:${k * 70}ms">
+          ${badges ? `<span class="badges">${badges}</span>` : ''}
+          <div class="ft-times"><b>${NB.fmtTime(f.dep, f.from.tz)}</b><span class="ft-line">${I.plane}</span><b>${NB.fmtTime(f.arr, f.to.tz)}${f.dayDiff ? `<sup>${f.dayDiff > 0 ? '+' : ''}${f.dayDiff}</sup>` : ''}</b></div>
+          <div class="ft-meta"><span>${f.from.code}</span><span>${NB.fmtDur(f.blockMin)} · Nonstop</span><span>${f.to.code}</span></div>
+          <div class="ft-foot"><span class="ac-tag">${f.aircraft.maker} ${f.aircraft.name}</span><span class="ft-num">${f.number}</span><span class="price">from<b>${NB.money(min)}</b></span></div>
+        </button>`;
+    }).join('');
+  }
+
   /* ---------- views ---------- */
   const airportOpts = (sel) => Object.values(NB.airports).map((a) => `<option value="${a.code}" ${a.code === sel ? 'selected' : ''}>${a.city} · ${a.name}</option>`).join('');
   const POPULAR = [['JFK', 'LHR'], ['SFO', 'HND'], ['LHR', 'SIN'], ['DXB', 'SYD'], ['LAX', 'JFK'], ['CDG', 'HKG'], ['ORD', 'MIA']];
@@ -162,14 +185,8 @@
 
     flights: () => `
       <div class="ph">${backBtn}<div style="flex:1"><h2>${S.from.code} → ${S.to.code}</h2><p>${NB.fmtDate(S.flights[0].dep, S.from.tz)} · ${S.flights.length} nonstop flights · ${Math.round(S.flights[0].dist).toLocaleString()} km</p></div></div>
-      <div class="flights">${S.flights.map((f, i) => {
-        const min = Math.min(...Object.values(f.fares));
-        return `<button class="flight" data-i="${i}" style="animation-delay:${i * 70}ms">
-          <div class="ft-times"><b>${NB.fmtTime(f.dep, f.from.tz)}</b><span class="ft-line">${I.plane}</span><b>${NB.fmtTime(f.arr, f.to.tz)}${f.dayDiff ? `<sup>${f.dayDiff > 0 ? '+' : ''}${f.dayDiff}</sup>` : ''}</b></div>
-          <div class="ft-meta"><span>${f.from.code}</span><span>${NB.fmtDur(f.blockMin)} · Nonstop</span><span>${f.to.code}</span></div>
-          <div class="ft-foot"><span class="ac-tag">${f.aircraft.maker} ${f.aircraft.name}</span><span class="ft-num">${f.number}</span><span class="price">from<b>${NB.money(min)}</b></span></div>
-        </button>`;
-      }).join('')}</div>`,
+      <div class="sortbar" id="sort" role="group" aria-label="Sort flights"><span>Sort</span>${Object.entries(SORTS).map(([k, v]) => `<button class="chip ${k === S.sort ? 'on' : ''}" data-sort="${k}" aria-pressed="${k === S.sort}">${v.label}</button>`).join('')}</div>
+      <div class="flights" id="flightList">${flightCards()}</div>`,
 
     aircraft: () => {
       const f = S.flight, ac = f.aircraft;
@@ -324,11 +341,19 @@
       $('#searchBtn').addEventListener('click', search);
     },
     flights() {
-      $$('.flight').forEach((b) => {
+      const bindCards = () => $$('.flight').forEach((b) => {
         const f = S.flights[+b.dataset.i];
         b.addEventListener('mouseenter', () => renderRoute(f));
+        b.addEventListener('focus', () => renderRoute(f));
         b.addEventListener('click', () => chooseFlight(f));
       });
+      bindCards();
+      $$('[data-sort]').forEach((b) => b.addEventListener('click', () => {
+        S.sort = b.dataset.sort;
+        $$('[data-sort]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+        $('#flightList').innerHTML = flightCards();
+        bindCards();
+      }));
     },
     aircraft() {
       $$('.cabin').forEach((b) => b.addEventListener('click', () => {
