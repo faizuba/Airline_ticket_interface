@@ -148,6 +148,18 @@
     price: { label: 'Cheapest', fn: (a, b) => minFare(a) - minFare(b) || a.dep - b.dep },
     duration: { label: 'Fastest', fn: (a, b) => a.blockMin - b.blockMin || a.dep - b.dep },
   };
+  const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  const localToday = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
+  const dayFmt = (d, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...o }).format(new Date(d + 'T00:00:00Z'));
+  /** Lowest fare for each of the 3 days either side of the chosen date. */
+  function fareCalendar() {
+    const t0 = localToday();
+    const days = [-3, -2, -1, 0, 1, 2, 3].map((n) => addDays(S.date, n));
+    const fares = days.map((d) => (d < t0 ? null : Math.min(...NB.searchFlights(S.from.code, S.to.code, d).map(minFare))));
+    const best = Math.min(...fares.filter((f) => f != null));
+    return days.map((d, i) => `<button class="day ${d === S.date ? 'on' : ''} ${fares[i] === best ? 'best' : ''}" data-day="${d}" ${fares[i] == null ? 'disabled' : ''} aria-pressed="${d === S.date}" aria-label="${dayFmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}${fares[i] == null ? '' : ', from ' + NB.money(fares[i])}">
+        <span>${dayFmt(d, { weekday: 'short' })}</span><b>${dayFmt(d, { day: 'numeric' })}</b><em>${fares[i] == null ? '—' : NB.money(fares[i])}</em></button>`).join('');
+  }
   function flightCards() {
     const cheapest = Math.min(...S.flights.map(minFare));
     const fastest = Math.min(...S.flights.map((f) => f.blockMin));
@@ -176,7 +188,7 @@
         <label class="field"><span>To</span><select id="to">${airportOpts(S.toCode)}</select><em class="code" id="toCode">${S.toCode}</em></label>
       </div>
       <div class="grid-2">
-        <label class="field"><span>Depart</span><input type="date" id="date" value="${S.date}"></label>
+        <label class="field"><span>Depart</span><input type="date" id="date" value="${S.date}" min="${localToday()}"></label>
         <label class="field"><span>Travellers</span><input value="1 Adult" readonly></label>
       </div>
       <p class="section-label">Popular routes</p>
@@ -185,6 +197,7 @@
 
     flights: () => `
       <div class="ph">${backBtn}<div style="flex:1"><h2>${S.from.code} → ${S.to.code}</h2><p>${NB.fmtDate(S.flights[0].dep, S.from.tz)} · ${S.flights.length} nonstop flights · ${Math.round(S.flights[0].dist).toLocaleString()} km</p></div></div>
+      <div class="fare-cal" id="fareCal" role="group" aria-label="Fares on nearby dates">${fareCalendar()}</div>
       <div class="sortbar" id="sort" role="group" aria-label="Sort flights"><span>Sort</span>${Object.entries(SORTS).map(([k, v]) => `<button class="chip ${k === S.sort ? 'on' : ''}" data-sort="${k}" aria-pressed="${k === S.sort}">${v.label}</button>`).join('')}</div>
       <div class="flights" id="flightList">${flightCards()}</div>`,
 
@@ -348,6 +361,13 @@
         b.addEventListener('click', () => chooseFlight(f));
       });
       bindCards();
+      $$('[data-day]').forEach((b) => b.addEventListener('click', () => {
+        if (b.dataset.day === S.date) return;
+        S.date = b.dataset.day;
+        S.flights = NB.searchFlights(S.from.code, S.to.code, S.date);
+        renderRoute();
+        go('flights');
+      }));
       $$('[data-sort]').forEach((b) => b.addEventListener('click', () => {
         S.sort = b.dataset.sort;
         $$('[data-sort]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
@@ -412,6 +432,7 @@
   /* ---------- transitions ---------- */
   function search() {
     if (S.fromCode === S.toCode) return toast('Pick two different airports');
+    if (!S.date || S.date < localToday()) return toast('Pick a departure date from today onwards');
     S.from = NB.airports[S.fromCode];
     S.to = NB.airports[S.toCode];
     S.flights = NB.searchFlights(S.fromCode, S.toCode, S.date);
