@@ -143,6 +143,34 @@
       <div class="cfg-legend">${bars.map((b) => `<span><i style="background:${NB.cabinColor[b.c.id]}"></i>${b.c.id} ${NB.cfgString(b.c)}</span>`).join('')}</div>`;
   }
 
+  /* ---------- recent searches (kept only in this browser) ---------- */
+  const RECENT_KEY = 'nimbus.recentSearches';
+  function loadRecent() {
+    try {
+      const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      if (!Array.isArray(list)) return [];
+      return list.filter((r) => r && NB.airports[r.from] && NB.airports[r.to] && r.from !== r.to && /^\d{4}-\d{2}-\d{2}$/.test(r.date)).slice(0, 3);
+    } catch (_) { return []; }
+  }
+  function saveRecent() {
+    const entry = { from: S.fromCode, to: S.toCode, date: S.date };
+    const list = [entry, ...loadRecent().filter((r) => !(r.from === entry.from && r.to === entry.to))].slice(0, 3);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (_) { /* storage blocked: just don't remember */ }
+  }
+  function clearRecent() {
+    try { localStorage.removeItem(RECENT_KEY); } catch (_) { /* nothing to clear */ }
+  }
+  function recentChips() {
+    const list = loadRecent();
+    if (!list.length) return '';
+    const t0 = localToday();
+    return `<p class="section-label" style="display:flex;justify-content:space-between;align-items:center">Recent searches<button class="link-btn" id="clearRecent">Clear</button></p>
+      <div class="chips">${list.map((r) => {
+        const d = r.date >= t0 ? r.date : '';
+        return `<button class="chip" data-recent data-from="${r.from}" data-to="${r.to}" data-date="${d}"><b>${r.from}</b> → <b>${r.to}</b>${d ? ` · ${dayFmt(d, { day: 'numeric', month: 'short' })}` : ''}</button>`;
+      }).join('')}</div>`;
+  }
+
   /* ---------- flight list ---------- */
   const minFare = (f) => Math.min(...Object.values(f.fares));
   const SORTS = {
@@ -193,6 +221,7 @@
         <label class="field"><span>Depart</span><input type="date" id="date" value="${S.date}" min="${localToday()}"></label>
         <label class="field"><span>Travellers</span><input value="1 Adult" readonly></label>
       </div>
+      ${recentChips()}
       <p class="section-label">Popular routes</p>
       <div class="chips">${POPULAR.map(([a, b]) => `<button class="chip" data-route="${a}-${b}"><b>${a}</b> → <b>${b}</b></button>`).join('')}</div>
       <button class="btn primary block" id="searchBtn">Search flights ${I.plane.replace('<svg', '<svg style="transform:rotate(90deg)"')}</button>`,
@@ -415,6 +444,13 @@
         from.value = a; to.value = c; sync();
         $$('[data-route]').forEach((x) => x.classList.toggle('on', x === b));
       }));
+      $$('[data-recent]').forEach((b) => b.addEventListener('click', () => {
+        from.value = b.dataset.from; to.value = b.dataset.to; sync();
+        if (b.dataset.date) { S.date = b.dataset.date; $('#date').value = S.date; }
+        search();
+      }));
+      const clear = $('#clearRecent');
+      if (clear) clear.addEventListener('click', () => { clearRecent(); go('search'); });
       $('#searchBtn').addEventListener('click', search);
     },
     flights() {
@@ -503,6 +539,7 @@
   function search() {
     if (S.fromCode === S.toCode) return toast('Pick two different airports');
     if (!S.date || S.date < localToday()) return toast('Pick a departure date from today onwards');
+    saveRecent();
     S.from = NB.airports[S.fromCode];
     S.to = NB.airports[S.toCode];
     S.flights = NB.searchFlights(S.fromCode, S.toCode, S.date);
@@ -626,5 +663,12 @@
       else if (e.key === 'Enter' && S.seat && document.activeElement === document.body) go('details');
     }
   });
+  // start from the last search, if this browser has one (and its date hasn't passed)
+  const last = loadRecent()[0];
+  if (last) {
+    S.fromCode = last.from;
+    S.toCode = last.to;
+    if (last.date >= localToday()) S.date = last.date;
+  }
   go('search');
 })();
