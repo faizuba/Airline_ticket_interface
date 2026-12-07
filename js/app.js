@@ -224,7 +224,7 @@
       <div class="sortbar wrap" id="filters" role="group" aria-label="Show only these seats"><span>Show</span>${Object.entries(FILTERS).map(([k, v]) => `<button class="chip" data-filter="${k}" aria-pressed="false">${v.label}</button>`).join('')}</div>
       <p class="filter-count" id="filterCount" aria-live="polite"></p>
       ${sunNote()}
-      <div id="seatCard"></div>
+      <div id="seatCard" aria-live="polite"></div>
       <div class="row-actions"><button class="btn ghost" id="bestBtn">${I.spark} Pick the best seat for me</button></div>
       <p class="section-label">Legend</p>
       <div class="legend">
@@ -310,7 +310,7 @@
     const s = S.seat;
     if (!s) {
       box.className = 'seat-card empty';
-      box.innerHTML = `<div>${I.seat}<div>Tap an open seat on the aircraft</div><div style="font-size:12px;margin-top:4px;color:var(--faint)">Scroll to walk the cabin · ⌃ scroll to zoom</div></div>`;
+      box.innerHTML = `<div>${I.seat}<div>Tap an open seat on the aircraft</div><div style="font-size:12px;margin-top:4px;color:var(--faint)">Scroll to walk the cabin · arrow keys move between seats</div></div>`;
       return;
     }
     box.className = 'seat-card';
@@ -374,6 +374,31 @@
     if (!pool.length) return null;
     const score = (s) => (s.type === 'Window' ? 30 : s.type === 'Aisle' ? 18 : 0) + (s.extra ? 25 : 0) - (s.row - pool[0].row) * 0.8 - s.price * 0.2;
     return pool.sort((a, b) => score(b) - score(a))[0];
+  }
+
+  /** Arrow-key seat picking: left/right along the row, up/down to the nearest open seat in the next row. */
+  function moveSeat(dx, dy) {
+    const f = S.seatFilter && FILTERS[S.seatFilter];
+    const ok = (s) => !s.taken && (!f || f.test(s));
+    let next = null;
+    const cur = S.seat;
+    if (!cur) next = openSeats(f && f.test)[0] || null;
+    else {
+      const rows = S.map.rows;
+      const ri = rows.findIndex((r) => r.num === cur.row);
+      if (dx) {
+        const seats = rows[ri].seats;
+        for (let i = seats.indexOf(cur) + dx; i >= 0 && i < seats.length && !next; i += dx) if (ok(seats[i])) next = seats[i];
+      } else {
+        for (let r = ri + dy; r >= 0 && r < rows.length && !next; r += dy) {
+          const open = rows[r].seats.filter(ok);
+          if (open.length) next = open.reduce((a, b) => (Math.abs(b.x - cur.x) < Math.abs(a.x - cur.x) ? b : a));
+        }
+      }
+    }
+    if (!next) return;
+    NB.Plane.focusSeat(next.id);
+    pickSeat(next);
   }
 
   /* ---------- bindings ---------- */
@@ -558,6 +583,11 @@
   window.addEventListener('resize', updateInsets);
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && S.step === 'search' && !busy && document.activeElement.tagName !== 'BUTTON') search();
+    if (S.step === 'seat' && !busy && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (d) { e.preventDefault(); moveSeat(d[0], d[1]); }
+      else if (e.key === 'Enter' && S.seat && document.activeElement === document.body) go('details');
+    }
   });
   go('search');
 })();
