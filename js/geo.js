@@ -120,7 +120,8 @@
     requestAnimationFrame(loop);
     if (!cv.offsetParent || document.body.dataset.step === 'search') return;
     const t = (now - t0) / 1000;
-    const c = { lam: center.lam + Math.sin(t * 0.25) * 0.08, phi: center.phi + Math.cos(t * 0.2) * 0.03 };
+    const sway = NB.reducedMotion ? 0 : 1;
+    const c = { lam: center.lam + Math.sin(t * 0.25) * 0.08 * sway, phi: center.phi + Math.cos(t * 0.2) * 0.03 * sway };
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
@@ -172,7 +173,8 @@
 
   function drawRoute(c, t) {
     const pts = arc.map((a) => project(a[0], a[1], c));
-    const prog = (t % 7) / 7;
+    // reduced motion: draw the whole route once, plane parked just short of arrival
+    const prog = NB.reducedMotion ? 0.999 : (t % 7) / 7;
     const ease = NB.easeInOut(prog);
     const k = Math.floor(ease * (pts.length - 1));
 

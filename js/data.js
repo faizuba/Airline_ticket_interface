@@ -24,6 +24,10 @@
   NB.easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   NB.easeOut = (t) => 1 - Math.pow(1 - t, 3);
   NB.money = (n) => '$' + Math.round(n).toLocaleString('en-US');
+  /** Honour the OS 'reduce motion' setting, and follow it if it changes while the page is open. */
+  const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  NB.reducedMotion = !!(motionQuery && motionQuery.matches);
+  if (motionQuery && motionQuery.addEventListener) motionQuery.addEventListener('change', (e) => { NB.reducedMotion = e.matches; });
   NB.fmtDur = (min) => `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`;
 
   /* ---------- geo ---------- */

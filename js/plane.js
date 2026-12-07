@@ -300,7 +300,7 @@
     if (m === 'hidden') { xray = xrayT = 0; depart = 0; return; }
     if (m === 'arrive') {
       revealTarget();
-      cam.x = 0; cam.y = tgt.y; cam.ppm = tgt.ppm * 0.14;
+      cam.x = 0; cam.y = tgt.y; cam.ppm = tgt.ppm * (NB.reducedMotion ? 1 : 0.14);
       depart = 0; departV = 0; xray = xrayT = 0;
       zoomRate = 1.25;
       buildDims();
@@ -404,25 +404,26 @@
     if (!ac || mode === 'hidden') return;
     const L = ac.length;
 
-    const kz = 1 - Math.exp(-dt * zoomRate);
+    const still = NB.reducedMotion;
+    const kz = still ? 1 : 1 - Math.exp(-dt * zoomRate);
     cam.ppm = Math.exp(NB.lerp(Math.log(cam.ppm), Math.log(tgt.ppm), kz));
-    const kp = 1 - Math.exp(-dt * (drag ? 22 : 6));
+    const kp = still ? 1 : 1 - Math.exp(-dt * (drag ? 22 : 6));
     cam.x += (tgt.x - cam.x) * kp;
     cam.y += (tgt.y - cam.y) * kp;
     if (zoomRate < 2 && Math.abs(Math.log(cam.ppm / tgt.ppm)) < 0.02) zoomRate = 2.2;
 
     // x-ray sweep from nose to tail
     const rate = xrayT > xray ? 0.62 : 1.8;
-    xray = xrayT > xray ? Math.min(xrayT, xray + dt * rate) : Math.max(xrayT, xray - dt * rate);
+    xray = still ? xrayT : xrayT > xray ? Math.min(xrayT, xray + dt * rate) : Math.max(xrayT, xray - dt * rate);
     const e = NB.easeInOut(xray);
     xrClipRect.setAttribute('height', e * (L + 14));
     scanG.setAttribute('transform', `translate(0,${e * (L + 4) - 10})`);
     scanG.setAttribute('opacity', xray > 0.005 && xray < 0.995 ? 1 : 0);
 
     // gentle cruise motion in the wide shot
-    const wobT = mode === 'reveal' ? Math.sin(clock * 0.5) * 0.9 : 0;
+    const wobT = mode === 'reveal' && !still ? Math.sin(clock * 0.5) * 0.9 : 0;
     wob += (wobT - wob) * (1 - Math.exp(-dt * 2));
-    if (mode === 'depart') { departV += dt * 55; depart -= departV * dt; }
+    if (mode === 'depart' && !still) { departV += dt * 55; depart -= departV * dt; }
     planeG.setAttribute('transform', `translate(0,${depart}) rotate(${wob} 0 ${L / 2})`);
 
     const f = free();

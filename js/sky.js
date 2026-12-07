@@ -133,8 +133,26 @@
   Sky.setTopSpeed = (s) => { st.topSpeedT = s; };
   Sky.mode = () => mode;
 
+  /** Reduced-motion stand-in for the camera moves: fade to white, swap the scene, fade back. */
+  function crossfade(swap, done) {
+    let swapped = false;
+    anim = (t) => {
+      st.fog = t < 0.35 ? t / 0.35 : Math.max(0, 1 - (t - 0.35) / 0.35);
+      if (t >= 0.35 && !swapped) { swapped = true; swap(); }
+      if (t >= 0.7) { st.fog = 0; anim = null; done(); }
+    };
+    anim.start = clock;
+  }
+
   /** Plunge through the clouds. onWhite fires at full white-out (swap scene there). */
   Sky.dive = (onWhite) => new Promise((resolve) => {
+    if (NB.reducedMotion) {
+      return crossfade(() => {
+        mode = 'top';
+        st.wisps = 0; st.speed = 1; st.pitch = st.pitchT = 0; st.camH = 1; st.rush = 0;
+        if (onWhite) onWhite();
+      }, resolve);
+    }
     const p0 = st.pitch, h0 = st.camH;
     let swapped = false;
     anim = (t) => {
@@ -164,6 +182,14 @@
 
   /** Climb back above the clouds (optionally into night). */
   Sky.rise = (night, onWhite) => new Promise((resolve) => {
+    if (NB.reducedMotion) {
+      return crossfade(() => {
+        mode = 'hero';
+        st.night = st.nightT = night ? 1 : 0;
+        st.pitch = st.pitchT = 0; st.camH = 1; st.speed = 1; st.topSpeed = st.topSpeedT = 1;
+        if (onWhite) onWhite();
+      }, resolve);
+    }
     let swapped = false;
     anim = (t) => {
       st.fog = NB.easeInOut(NB.clamp(t / 0.9, 0, 1));
@@ -256,7 +282,7 @@
     const set = n > 0.5 ? sprites.night : sprites.dusk;
     const rnd = Math.random;
     sea.forEach((c) => {
-      c.z -= dt * 0.22 * st.speed;
+      c.z -= dt * 0.22 * st.speed * (NB.reducedMotion ? 0.25 : 1);
       if (c.z < 0.18) Object.assign(c, newSea(rnd, false));
     });
     sea.sort((a, b) => b.z - a.z);
@@ -305,7 +331,7 @@
 
   /* ---------- top-down ---------- */
   function drawTop(dt) {
-    const sp = st.topSpeed;
+    const sp = st.topSpeed * (NB.reducedMotion ? 0.25 : 1);
     topOff[0] += dt * 14 * sp;
     topOff[1] += dt * 34 * sp;
     topOff[2] += dt * 70 * sp;
