@@ -88,20 +88,126 @@
     if (s.ticket) barcode(s.ticket.code); else barcode(null);
   };
 
+  /** Barcode bars as [x, width] pairs on a 0–100 scale, seeded by the ticket code. */
+  function bars(code) {
+    const rnd = NB.rng(NB.hash(code || 'placeholder'));
+    const out = [];
+    let x = 0;
+    while (x < 100) {
+      const w = 0.6 + Math.floor(rnd() * 3) * 0.7;
+      if (rnd() > 0.38) out.push([x, w]);
+      x += w + 0.5;
+    }
+    return out;
+  }
+
   let lastCode;
   function barcode(code) {
     if (lastCode === code && code !== undefined) return;
     lastCode = code;
     const svg = root.querySelector('.pass-barcode');
-    const rnd = NB.rng(NB.hash(code || 'placeholder'));
-    let x = 0, out = '';
-    while (x < 100) {
-      const w = 0.6 + Math.floor(rnd() * 3) * 0.7;
-      if (rnd() > 0.38) out += `<rect x="${x.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="22"/>`;
-      x += w + 0.5;
-    }
+    const out = bars(code).map(([x, w]) => `<rect x="${x.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="22"/>`).join('');
     svg.innerHTML = `<g fill="${code ? '#0e1a2b' : 'rgba(14,26,43,.12)'}">${out}</g>`;
   }
+
+  /** Draw the pass onto a canvas, matching the on-screen design, so it can be saved as an image. */
+  Pass.toCanvas = (scale = 4) => {
+    const PAD = 18, W = 320, H = 158, CUT = 236;
+    const c = document.createElement('canvas');
+    c.width = (W + PAD * 2) * scale;
+    c.height = (H + PAD * 2) * scale;
+    const g = c.getContext('2d');
+    g.scale(scale, scale);
+    g.translate(PAD, PAD);
+    const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const MONO = '"SF Mono", ui-monospace, Menlo, Consolas, monospace';
+    const INK = '#0e1a2b', DIM = 'rgba(14,26,43,.5)';
+    const v = (k) => vals[k] || '—';
+    const rr = (x, y, w, h, r) => {
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.arcTo(x + w, y, x + w, y + h, r);
+      g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r);
+      g.arcTo(x, y, x + w, y, r);
+      g.closePath();
+    };
+    const text = (s, x, y, font, color, align = 'left', spacing = 0, maxW) => {
+      g.font = font;
+      g.fillStyle = color;
+      g.textAlign = align;
+      if ('letterSpacing' in g) g.letterSpacing = spacing + 'px';
+      if (maxW) g.fillText(s, x, y, maxW); else g.fillText(s, x, y);
+      if ('letterSpacing' in g) g.letterSpacing = '0px';
+    };
+    const label = (s, x, y, align) => text(s.toUpperCase(), x, y, `700 7.5px ${SANS}`, DIM, align, 1);
+    const value = (s, x, y, align, maxW) => text(s, x, y, `700 11px ${MONO}`, INK, align, 0, maxW);
+
+    // body: shadow, then the two paper halves clipped to the rounded ticket
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 14; g.shadowOffsetY = 6;
+    rr(0, 0, W, H, 14); g.fillStyle = '#efe8db'; g.fill();
+    g.restore();
+    g.save();
+    rr(0, 0, W, H, 14); g.clip();
+    const main = g.createLinearGradient(0, 0, CUT * 0.5, H);
+    main.addColorStop(0, '#fbf8f2'); main.addColorStop(1, '#efe8db');
+    g.fillStyle = main; g.fillRect(0, 0, CUT, H);
+    const stub = g.createLinearGradient(CUT, 0, W, H);
+    stub.addColorStop(0, '#f3ede2'); stub.addColorStop(1, '#e6dccb');
+    g.fillStyle = stub; g.fillRect(CUT, 0, W - CUT, H);
+    g.restore();
+    // tear-off notches and perforation
+    g.save();
+    g.globalCompositeOperation = 'destination-out';
+    [0, H].forEach((y) => { g.beginPath(); g.arc(CUT, y, 9, 0, Math.PI * 2); g.fill(); });
+    g.restore();
+    g.setLineDash([3, 3]); g.strokeStyle = 'rgba(14,26,43,.2)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(CUT + 0.5, 13); g.lineTo(CUT + 0.5, H - 13); g.stroke();
+    g.setLineDash([]);
+
+    // header and route
+    text('NIMBUS AIR', 14, 19, `800 8.5px ${SANS}`, INK, 'left', 1.7);
+    text(v('cabin'), CUT - 14, 19, `800 8.5px ${SANS}`, '#b4610f', 'right', 1.7);
+    text(v('from'), 14, 50, `700 25px ${MONO}`, INK);
+    text(v('to'), CUT - 14, 50, `700 25px ${MONO}`, INK, 'right');
+    text(v('fromCity'), 14, 61, `400 9px ${SANS}`, 'rgba(14,26,43,.55)', 'left', 0, 80);
+    text(v('toCity'), CUT - 14, 61, `400 9px ${SANS}`, 'rgba(14,26,43,.55)', 'right', 0, 80);
+    g.font = `700 25px ${MONO}`;
+    const x0 = 14 + g.measureText(v('from')).width + 8;
+    const x1 = CUT - 14 - g.measureText(v('to')).width - 8;
+    g.strokeStyle = '#e08a2c'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(x0, 41); g.lineTo(x1 - 8, 41); g.stroke();
+    g.save();
+    g.translate(x1 - 7, 41); g.rotate(Math.PI / 2); g.scale(15 / 24, 15 / 24); g.translate(-12, -12);
+    g.fillStyle = '#e08a2c';
+    g.fill(new Path2D('M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'));
+    g.restore();
+
+    // flight details
+    const cols = [14, 78, 134, 185];
+    [['Flight', 'flight'], ['Date', 'date'], ['Departs', 'dep'], ['Gate', 'gate']].forEach(([l, k], i) => {
+      label(l, cols[i], 82);
+      value(v(k), cols[i], 95, 'left', 52);
+    });
+    g.fillStyle = 'rgba(14,26,43,.1)'; g.fillRect(14, 104, CUT - 28, 1);
+    label('Passenger', 14, 117);
+    value(v('name'), 14, 130, 'left', 130);
+    label('Aircraft', CUT - 14, 117, 'right');
+    value(v('aircraft'), CUT - 14, 130, 'right', 70);
+
+    // stub: seat, group, boarding time, barcode
+    const sx = CUT + 12, sr = W - 12;
+    label('Seat', sx, 21);
+    text(v('seat'), sx, 51, `800 30px ${MONO}`, INK, 'left', 0, sr - sx);
+    const tight = (s, x, y, align) => text(s.toUpperCase(), x, y, `700 7px ${SANS}`, DIM, align, 0.3);
+    tight('Group', sx, 66); value(v('group'), sx, 79);
+    tight('Board', sr, 66, 'right'); value(v('board'), sr, 79, 'right');
+    g.fillStyle = lastCode ? INK : 'rgba(14,26,43,.12)';
+    const bw = sr - sx;
+    bars(lastCode).forEach(([x, w]) => g.fillRect(sx + (x / 100) * bw, H - 34, (w / 100) * bw, 22));
+    return c;
+  };
 
   Pass.setFull = (on) => {
     root.classList.toggle('full', on);

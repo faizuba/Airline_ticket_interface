@@ -571,6 +571,23 @@
   }
   function stopCountdown() { clearInterval(countdownTimer); countdownTimer = null; }
 
+  /** Download the finished boarding pass as a PNG. */
+  function savePass() {
+    if (!S.ticket) return;
+    NB.Pass.toCanvas().toBlob((blob) => {
+      if (!blob) return toast('Sorry, the image could not be created');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `nimbus-boarding-pass-${S.ticket.pnr}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('Boarding pass saved as an image');
+    }, 'image/png');
+  }
+
   function reset() {
     if (busy) return;
     busy = true;
@@ -599,7 +616,7 @@
     },
   });
   $('#againBtn').addEventListener('click', reset);
-  $('#walletBtn').addEventListener('click', () => toast('Added to Wallet (demo)'));
+  $('#saveBtn').addEventListener('click', savePass);
   window.addEventListener('resize', updateInsets);
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && S.step === 'search' && !busy && document.activeElement.tagName !== 'BUTTON') search();
