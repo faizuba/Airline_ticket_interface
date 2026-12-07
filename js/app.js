@@ -35,6 +35,8 @@
     back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     plane: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>',
     swap: '<svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     seat: '<svg viewBox="0 0 24 24"><path d="M6 4h9a2 2 0 0 1 2 2v7H8a2 2 0 0 1-2-2zM5 14h13v3H5zM7 17v3M16 17v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     spark: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></svg>',
@@ -221,6 +223,7 @@
       <div class="chips" id="jump" style="margin-bottom:14px">${S.map.cabins.map((c) => `<button class="chip ${c.id === S.cabin ? 'on' : ''}" data-jump="${c.id}">${c.name}</button>`).join('')}</div>
       <div class="sortbar wrap" id="filters" role="group" aria-label="Show only these seats"><span>Show</span>${Object.entries(FILTERS).map(([k, v]) => `<button class="chip" data-filter="${k}" aria-pressed="false">${v.label}</button>`).join('')}</div>
       <p class="filter-count" id="filterCount" aria-live="polite"></p>
+      ${sunNote()}
       <div id="seatCard"></div>
       <div class="row-actions"><button class="btn ghost" id="bestBtn">${I.spark} Pick the best seat for me</button></div>
       <p class="section-label">Legend</p>
@@ -298,6 +301,7 @@
     const cab = S.map.cabins.find((c) => c.id === s.cabin);
     if (s.row - cab.first < 3) f.push(['Front of cabin', 1]);
     if (s.y > ac.length * 0.68) f.push(['Quieter rear cabin', 0]);
+    if (s.type === 'Window' && S.sun && S.sun.side) f.push([(s.x < 0) === (S.sun.side === 'left') ? 'Sunny side' : 'Shady side', 0]);
     return f;
   }
   function renderSeatCard() {
@@ -332,6 +336,21 @@
       if (sub) sub.textContent = `${S.cabinName} · tap any open seat on the aircraft`;
     }
     syncPass();
+  }
+  /** Window letters for the left and right walls of the chosen cabin. */
+  function sideLetters() {
+    const row = S.map.rows.find((r) => r.cabin === S.cabin) || S.map.rows[0];
+    return [row.seats[0].letter, row.seats[row.seats.length - 1].letter];
+  }
+  function sunNote() {
+    const sun = S.sun;
+    if (!sun) return '';
+    if (sun.night) return `<div class="sun-note night">${I.moon}<span>Night flight: it's dark for most of the way, so neither side gets sun glare.</span></div>`;
+    if (!sun.side) return `<div class="sun-note">${I.sun}<span>The sun swaps sides during this flight, so neither window side stays sunnier.</span></div>`;
+    const [l, r] = sideLetters();
+    const sunny = sun.side === 'left' ? `left (${l})` : `right (${r})`;
+    const shady = sun.side === 'left' ? `right (${r})` : `left (${l})`;
+    return `<div class="sun-note">${I.sun}<span>Sun on the <b>${sunny}</b> side for most of the daylight. Pick the ${shady} side for shade.</span></div>`;
   }
   const FILTERS = {
     window: { label: 'Window', noun: ['window seat', 'window seats'], test: (s) => s.type === 'Window' },
@@ -474,6 +493,7 @@
     S.flight = f;
     S.map = NB.buildSeatMap(f.aircraft, f);
     S.cabin = null; S.seat = null; S.seatFilter = null;
+    S.sun = NB.sunSide(f);
     renderRoute(f);
     renderAircraftCard();
     document.body.classList.add('diving');

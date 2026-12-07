@@ -57,6 +57,44 @@
     return out;
   };
 
+  /* ---------- sun ---------- */
+  /** Approximate solar elevation and azimuth (degrees, azimuth clockwise from north). */
+  NB.sunPos = (date, lat, lon) => {
+    const d = date.getTime() / 86400000 - 10957.5; // days since J2000.0
+    const g = rad(357.529 + 0.98560028 * d);
+    const q = 280.459 + 0.98564736 * d;
+    const L = rad(q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
+    const e = rad(23.439 - 0.00000036 * d);
+    const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+    const dec = Math.asin(Math.sin(e) * Math.sin(L));
+    const gmst = (((18.697374558 + 24.06570982441908 * d) % 24) + 24) % 24;
+    const H = rad(gmst * 15 + lon) - ra;
+    const phi = rad(lat);
+    const el = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+    const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(H));
+    return { el: deg(el), az: (deg(az) + 360) % 360 };
+  };
+  /** Which side of the aircraft faces the sun for most of the daylight part of a flight. */
+  NB.sunSide = (f) => {
+    const N = 24, pts = NB.gcPoints(f.from, f.to, N);
+    let left = 0, right = 0, day = 0;
+    for (let i = 1; i < N; i++) {
+      const p = pts[i];
+      const t = new Date(f.dep.getTime() + (i / N) * f.blockMin * 60000);
+      const sun = NB.sunPos(t, p.lat, p.lon);
+      if (sun.el < -3) continue;
+      day++;
+      if (sun.el > 70) continue; // overhead: neither side gets much more
+      const rel = (sun.az - NB.bearing(p, pts[i + 1]) + 360) % 360;
+      if (rel > 15 && rel < 165) right++;
+      else if (rel > 195 && rel < 345) left++;
+    }
+    const dayFrac = day / (N - 1);
+    if (dayFrac < 0.2) return { side: null, night: true, dayFrac };
+    const side = right > left * 1.4 ? 'right' : left > right * 1.4 ? 'left' : null;
+    return { side, night: false, dayFrac };
+  };
+
   /* ---------- time zones ---------- */
   NB.tzOffsetMin = (tz, date) => {
     const parts = new Intl.DateTimeFormat('en-US', {
