@@ -75,8 +75,11 @@
   <div class="final-actions" id="finalActions">
     <button class="btn ghost" id="calBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Add to calendar</button>
     <button class="btn ghost" id="saveBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Save as image</button>
+    <button class="btn ghost" id="printBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Print</button>
     <button class="btn primary" id="againBtn">Book another flight</button>
   </div>
+  <!-- Only shown when printing: a sharp copy of the issued pass -->
+  <div class="print-sheet" id="printSheet"></div>
   <div class="toast" id="toast"></div>
 
   <script src="js/data.js"></script>

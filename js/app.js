@@ -606,6 +606,7 @@
       const pnr = Array.from({ length: 6 }, () => (rnd() < 0.3 ? String(Math.floor(rnd() * 10)) : L[Math.floor(rnd() * L.length)])).join('');
       S.ticket = { pnr, gate: 'ABCD'[Math.floor(rnd() * 4)] + (2 + Math.floor(rnd() * 46)), code: pnr + S.seat.id };
       go('board');
+      preparePrint(); // so the browser's own Print command also gets the pass
       startCountdown();
       NB.Plane.setMode('depart');
       NB.Sky.rise(true, () => NB.Plane.setMode('hidden')).then(() => { busy = false; });
@@ -706,10 +707,37 @@
     toast('Calendar event downloaded: open it to add the flight');
   }
 
+  /* ---------- printing ---------- */
+  /** Fill the print-only sheet with a sharp image of the issued pass, or clear it when there is none.
+      Resolves once the image is ready to print. */
+  function preparePrint() {
+    const sheet = $('#printSheet');
+    document.body.classList.toggle('can-print', !!S.ticket);
+    if (!S.ticket) { sheet.innerHTML = ''; return Promise.resolve(); }
+    const f = S.flight, A = f.from, B = f.to;
+    const board = new Date(f.dep.getTime() - 40 * 60000);
+    sheet.innerHTML = `
+      <img alt="Boarding pass for ${f.number}, seat ${S.seat.id}">
+      <p>Booking reference <b>${S.ticket.pnr}</b> · ${esc(S.pax.first)} ${esc(S.pax.last)}</p>
+      <p>${f.number} · ${A.city} (${A.code}) → ${B.city} (${B.code})</p>
+      <p>Departs ${NB.fmtDate(f.dep, A.tz)} at ${NB.fmtTime(f.dep, A.tz)} · arrives ${NB.fmtDate(f.arr, B.tz)} at ${NB.fmtTime(f.arr, B.tz)} (local times)</p>
+      <p>Boarding ${NB.fmtTime(board, A.tz)} at gate ${S.ticket.gate} · seat ${S.seat.id}, ${S.cabinName}</p>
+      <p class="ps-fine">Nimbus Air demo booking: not valid for travel.</p>`;
+    const img = $('img', sheet);
+    const ready = new Promise((r) => { img.onload = img.onerror = r; });
+    img.src = NB.Pass.toCanvas(4).toDataURL('image/png');
+    return ready;
+  }
+  function printPass() {
+    if (!S.ticket) return;
+    preparePrint().then(() => window.print());
+  }
+
   function reset() {
     if (busy) return;
     busy = true;
     Object.assign(S, { from: null, to: null, flights: [], flight: null, map: null, cabin: null, cabinName: null, seat: null, pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 1, ticket: null });
+    preparePrint();
     NB.Pass.reset();
     stopCountdown();
     NB.Sky.rise(false).then(() => { busy = false; });
@@ -736,6 +764,7 @@
   $('#againBtn').addEventListener('click', reset);
   $('#saveBtn').addEventListener('click', savePass);
   $('#calBtn').addEventListener('click', saveCalendar);
+  $('#printBtn').addEventListener('click', printPass);
   window.addEventListener('resize', updateInsets);
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && S.step === 'search' && !busy && document.activeElement.tagName !== 'BUTTON') search();

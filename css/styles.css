@@ -239,6 +239,18 @@ body[data-step="board"] .countdown { opacity: 1; transform: translate(-50%, 0); 
   }
 }
 
+/* ---------- Printing: once a pass is issued, print only the pass ---------- */
+.print-sheet { display: none; }
+@media print {
+  @page { margin: 16mm; }
+  body.can-print { background: #fff; color: #0e1a2b; height: auto; overflow: visible; }
+  body.can-print > *:not(.print-sheet) { display: none !important; }
+  body.can-print .print-sheet { display: block; text-align: center; font-family: var(--sans); }
+  .print-sheet img { display: block; width: 160mm; max-width: 100%; margin: 0 auto 6mm; }
+  .print-sheet p { margin: 0 0 1.5mm; font-size: 11pt; line-height: 1.45; }
+  .print-sheet .ps-fine { margin-top: 6mm; font-size: 9pt; color: #5b6472; }
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) {
   :root { --hud-w: 260px; --panel-w: 360px; }
