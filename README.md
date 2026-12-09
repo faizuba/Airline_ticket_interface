@@ -14,6 +14,10 @@ python3 -m http.server 8000
 
 then visit <http://localhost:8000>.
 
+## Tests
+
+Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving, the sun's position, flight search, seat maps, boarding groups and CO₂ estimates. Nothing needs installing.
+
 ## The booking flow
 
 | Step | What happens |
@@ -51,6 +55,7 @@ js/sky.js           cloud scenes and the dive / climb camera moves
 js/plane.js         top-down aircraft, x-ray cabin, camera and seat input
 js/pass.js          the boarding pass that fills in as you book
 js/app.js           booking state machine and panel views
+tests/              browser test page for js/data.js
 ```
 
 Results are seeded by route and date, so the same search always returns the same flights, fares and taken seats.

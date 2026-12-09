@@ -1,0 +1,155 @@
+/* Tests for js/data.js. Open tests/index.html in a browser to run them. */
+const AP = NB.airports;
+
+/* ---------- seeding ---------- */
+test('hash is 32-bit FNV-1a and depends on order', () => {
+  assert.equal(NB.hash(''), 2166136261);
+  assert.equal(NB.hash('a'), 0xe40c292c);
+  assert.ok(NB.hash('JFKLHR') !== NB.hash('LHRJFK'), 'swapping the airports changes the hash');
+});
+
+test('rng repeats for the same seed and stays in [0, 1)', () => {
+  const a = NB.rng(42), b = NB.rng(42);
+  for (let i = 0; i < 1000; i++) {
+    const x = a();
+    assert.equal(x, b(), `value ${i}`);
+    assert.ok(x >= 0 && x < 1, `value ${i} is in range`);
+  }
+  assert.ok(NB.rng(1)() !== NB.rng(2)(), 'different seeds give different values');
+});
+
+/* ---------- geography ---------- */
+test('distance and heading from New York to London', () => {
+  assert.near(NB.distanceKm(AP.JFK, AP.LHR), 5540, 15);
+  assert.near(NB.bearing(AP.JFK, AP.LHR), 51, 1);
+  assert.near(NB.distanceKm(AP.LHR, AP.JFK), NB.distanceKm(AP.JFK, AP.LHR), 1e-6, 'same distance both ways');
+  assert.equal(NB.distanceKm(AP.SYD, AP.SYD), 0);
+  assert.equal(NB.compass(51), 'NE');
+});
+
+test('great-circle points run from one airport to the other', () => {
+  const pts = NB.gcPoints(AP.SFO, AP.HND, 10);
+  assert.equal(pts.length, 11);
+  assert.near(pts[0].lat, AP.SFO.lat, 1e-6);
+  assert.near(pts[0].lon, AP.SFO.lon, 1e-6);
+  assert.near(pts[10].lat, AP.HND.lat, 1e-6);
+  assert.near(pts[10].lon, AP.HND.lon, 1e-6);
+  assert.ok(Math.max(...pts.map((p) => p.lat)) > 45, 'the route curves north over the Pacific');
+});
+
+/* ---------- time zones ---------- */
+test('time-zone offsets follow daylight saving', () => {
+  assert.equal(NB.tzOffsetMin('Europe/London', new Date('2026-01-15T12:00:00Z')), 0);
+  assert.equal(NB.tzOffsetMin('Europe/London', new Date('2026-07-15T12:00:00Z')), 60);
+  assert.equal(NB.tzOffsetMin('America/New_York', new Date('2026-01-15T12:00:00Z')), -300);
+  assert.equal(NB.tzOffsetMin('Asia/Kolkata', new Date('2026-01-15T12:00:00Z')), 330);
+});
+
+test('local wall-clock times become the right instant', () => {
+  assert.equal(NB.zonedDate('2026-12-22', 6, 40, 'America/New_York').toISOString(), '2026-12-22T11:40:00.000Z');
+  assert.equal(NB.zonedDate('2026-07-01', 9, 0, 'America/New_York').toISOString(), '2026-07-01T13:00:00.000Z');
+  assert.equal(NB.zonedDate('2026-12-22', 8, 10, 'Asia/Tokyo').toISOString(), '2026-12-21T23:10:00.000Z');
+});
+
+test('times and durations are formatted for display', () => {
+  const d = new Date('2026-12-22T11:40:00Z');
+  assert.equal(NB.fmtTime(d, 'America/New_York'), '06:40');
+  assert.equal(NB.fmtTime(d, 'Asia/Tokyo'), '20:40');
+  assert.equal(NB.fmtDay(d, 'Asia/Tokyo'), '2026-12-22');
+  assert.equal(NB.fmtDur(380), '6h 20m');
+  assert.equal(NB.fmtDur(65), '1h 05m');
+  assert.equal(NB.money(1234.4), '$1,234');
+});
+
+test('clock change on arrival, including across the date line', () => {
+  const trip = (from, to, arr) => ({ from: AP[from], to: AP[to], arr: new Date(arr) });
+  assert.equal(NB.timeShift(trip('JFK', 'LHR', '2026-12-22T18:00:00Z')), 5);
+  assert.equal(NB.timeShift(trip('LHR', 'JFK', '2026-12-22T14:20:00Z')), -5);
+  assert.equal(NB.timeShift(trip('JFK', 'LHR', '2026-03-15T12:00:00Z')), 4, 'US clocks change three weeks before the UK');
+  assert.equal(NB.timeShift(trip('SFO', 'HND', '2026-12-23T14:25:00Z')), 17);
+  assert.equal(NB.bodyShift(17), -7, '17 hours ahead feels like 7 hours back');
+  assert.equal(NB.bodyShift(-17), 7);
+  assert.equal(NB.bodyShift(5), 5);
+  assert.equal(NB.bodyShift(0), 0);
+});
+
+/* ---------- sun ---------- */
+test('sun position matches known values', () => {
+  const noon = NB.sunPos(new Date('2026-06-21T12:00:00Z'), 51.5, 0);
+  assert.near(noon.el, 61.9, 0.5, 'London midsummer noon elevation');
+  assert.near(noon.az, 180, 2, 'London midsummer noon azimuth');
+  assert.ok(NB.sunPos(new Date('2026-06-21T00:00:00Z'), 51.5, 0).el < -10, 'below the horizon at midnight');
+  assert.ok(NB.sunPos(new Date('2026-03-20T12:00:00Z'), 0, 0).el > 85, 'nearly overhead on the equator at the equinox');
+});
+
+test('which side of the plane gets the sun', () => {
+  const trip = (from, to, dep, blockMin) => ({ from: AP[from], to: AP[to], dep: new Date(dep), blockMin });
+  assert.equal(NB.sunSide(trip('JFK', 'LHR', '2026-12-22T13:00:00Z', 380)).side, 'right', 'winter day, heading east: sun to the south, on the right');
+  assert.equal(NB.sunSide(trip('LHR', 'JFK', '2026-12-22T11:00:00Z', 480)).side, 'left', 'winter day, heading west: sun on the left');
+  assert.ok(NB.sunSide(trip('JFK', 'LHR', '2026-12-22T23:00:00Z', 380)).night, 'overnight crossing is a night flight');
+});
+
+/* ---------- flight search ---------- */
+test('the same search always returns the same flights', () => {
+  const key = (list) => JSON.stringify(list.map((f) => [f.number, f.aircraft.id, f.dep.getTime(), f.fares]));
+  assert.equal(key(NB.searchFlights('JFK', 'LHR', '2026-12-22')), key(NB.searchFlights('JFK', 'LHR', '2026-12-22')));
+  assert.ok(key(NB.searchFlights('JFK', 'LHR', '2026-12-23')) !== key(NB.searchFlights('JFK', 'LHR', '2026-12-22')), 'another day gives other flights');
+});
+
+test('every flight in a search makes sense', () => {
+  [['JFK', 'LHR'], ['ORD', 'MIA'], ['DXB', 'SYD'], ['SFO', 'HND']].forEach(([a, b]) => {
+    const list = NB.searchFlights(a, b, '2026-12-22');
+    assert.ok(list.length === 4 || list.length === 5, `${a}-${b}: 4 or 5 flights`);
+    list.forEach((f, i) => {
+      const name = `${a}-${b} ${f.number}`;
+      assert.equal(f.arr - f.dep, f.blockMin * 60000, `${name}: arrival is departure plus block time`);
+      assert.equal(NB.fmtDay(f.dep, f.from.tz), '2026-12-22', `${name}: departs on the searched local date`);
+      assert.ok(f.aircraft.range >= f.dist, `${name}: ${f.aircraft.id} has the range`);
+      if (i) assert.ok(f.dep > list[i - 1].dep, `${name}: listed in departure order`);
+      const fares = f.aircraft.cabins.map((c) => f.fares[c.id]);
+      for (let k = 1; k < fares.length; k++) assert.ok(fares[k] < fares[k - 1], `${name}: each cabin costs less than the one in front`);
+    });
+  });
+});
+
+test('short routes get narrow-bodies and long-haul gets wide-bodies', () => {
+  assert.ok(NB.searchFlights('ORD', 'MIA', '2026-12-22').every((f) => f.aircraft.body === 'narrow'));
+  assert.ok(NB.searchFlights('DXB', 'SYD', '2026-12-22').every((f) => f.aircraft.body === 'wide'));
+});
+
+/* ---------- seat maps ---------- */
+test('seat maps have every seat exactly once, with windows on the walls', () => {
+  Object.values(NB.aircraft).forEach((ac) => {
+    const map = NB.buildSeatMap(ac, { id: 'TEST' });
+    const seats = map.rows.flatMap((r) => r.seats);
+    assert.equal(seats.length, NB.seatCount(ac), `${ac.id}: seat count`);
+    assert.equal(new Set(seats.map((s) => s.id)).size, seats.length, `${ac.id}: seat ids are unique`);
+    map.rows.forEach((r, i) => {
+      assert.equal(r.seats[0].type, 'Window', `${ac.id} row ${r.num}: left wall seat`);
+      assert.equal(r.seats[r.seats.length - 1].type, 'Window', `${ac.id} row ${r.num}: right wall seat`);
+      if (i) assert.ok(r.y > map.rows[i - 1].y, `${ac.id} row ${r.num}: behind the row in front`);
+    });
+    assert.ok(seats.every((s) => Math.abs(s.x) < ac.fusW / 2), `${ac.id}: every seat fits inside the fuselage`);
+  });
+  assert.ok(!NB.buildSeatMap(NB.aircraft.A21N, { id: 'TEST' }).rows.some((r) => r.num === 13), 'A321neo has no row 13');
+});
+
+test('boarding groups go front cabins first', () => {
+  const seats = Object.values(NB.buildSeatMap(NB.aircraft.B789, { id: 'TEST' }).seats);
+  assert.ok(seats.filter((s) => s.cabin === 'J').every((s) => NB.boardingGroup(s) === '1'), 'business boards in group 1');
+  assert.ok(seats.filter((s) => s.cabin === 'W').every((s) => NB.boardingGroup(s) === '2'), 'premium economy boards in group 2');
+  assert.ok(seats.filter((s) => s.cabin === 'Y').every((s) => +NB.boardingGroup(s) >= 3), 'economy boards from group 3');
+  assert.equal(NB.boardingGroup(null), '—');
+});
+
+/* ---------- CO₂ ---------- */
+test('CO₂ estimate grows with distance and cabin space', () => {
+  const trip = (id, dist) => ({ aircraft: NB.aircraft[id], dist });
+  assert.equal(NB.co2(trip('B789', 5540)), 430, '25 kg plus 5,540 km × 0.073, to the nearest 5 kg');
+  assert.ok(NB.co2(trip('B789', 11080)) > NB.co2(trip('B789', 5540)), 'longer flights emit more');
+  assert.ok(NB.co2(trip('B789', 5540), 'J') > NB.co2(trip('B789', 5540), 'W'), 'business is more than premium economy');
+  assert.ok(NB.co2(trip('B789', 5540), 'W') > NB.co2(trip('B789', 5540), 'Y'), 'premium economy is more than economy');
+  assert.ok(NB.co2(trip('A21N', 2000), 'J') < NB.co2(trip('B789', 2000), 'J'), 'recliner business takes less space than lie-flat');
+  assert.equal(NB.fmtCO2(430), '430 kg');
+  assert.equal(NB.fmtCO2(1234), '1.2 t');
+});

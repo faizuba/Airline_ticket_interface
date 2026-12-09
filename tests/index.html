@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nimbus Air tests</title>
+  <style>
+    body { margin: 0; padding: 32px; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0e1a2b; background: #f6f3ee; }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    #summary { margin: 0 0 20px; font-weight: 600; }
+    #summary.pass { color: #17733a; }
+    #summary.fail { color: #b3261e; }
+    ol { margin: 0; padding: 0; list-style: none; }
+    li { padding: 6px 0; border-bottom: 1px solid rgba(14, 26, 43, .08); }
+    li::before { display: inline-block; width: 22px; font-weight: 700; }
+    li.ok::before { content: "✓"; color: #17733a; }
+    li.bad::before { content: "✗"; color: #b3261e; }
+    li pre { margin: 4px 0 0 22px; white-space: pre-wrap; color: #b3261e; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <h1>Nimbus Air tests</h1>
+  <p id="summary">Running…</p>
+  <ol id="results"></ol>
+
+  <script>
+    /* A tiny test harness: test() records results, assert throws with a readable message. */
+    const results = [];
+    function test(name, fn) {
+      try { fn(); results.push({ name, error: null }); } catch (error) { results.push({ name, error }); }
+    }
+    const show = (v) => (typeof v === 'string' ? JSON.stringify(v) : String(v));
+    const assert = {
+      ok(value, msg) { if (!value) throw new Error(msg || 'expected a truthy value'); },
+      equal(actual, expected, msg) {
+        if (actual !== expected) throw new Error(`${msg ? msg + ': ' : ''}expected ${show(expected)}, got ${show(actual)}`);
+      },
+      near(actual, expected, tolerance, msg) {
+        if (!(Math.abs(actual - expected) <= tolerance)) throw new Error(`${msg ? msg + ': ' : ''}expected ${expected} ± ${tolerance}, got ${actual}`);
+      },
+    };
+  </script>
+  <script src="../js/data.js"></script>
+  <script src="data.test.js"></script>
+  <script>
+    if (!results.length) results.push({ name: 'Load the tests', error: new Error('No tests ran. Check that ../js/data.js and data.test.js loaded.') });
+    const failed = results.filter((r) => r.error);
+    const summary = document.getElementById('summary');
+    summary.textContent = failed.length ? `${failed.length} of ${results.length} tests failed` : `All ${results.length} tests passed`;
+    summary.className = failed.length ? 'fail' : 'pass';
+    document.title = (failed.length ? '✗ ' : '✓ ') + document.title;
+    document.getElementById('results').innerHTML = results.map((r) => {
+      const li = document.createElement('li');
+      li.className = r.error ? 'bad' : 'ok';
+      li.textContent = r.name;
+      if (r.error) {
+        const pre = document.createElement('pre');
+        pre.textContent = r.error.message;
+        li.appendChild(pre);
+      }
+      return li.outerHTML;
+    }).join('');
+    window.testResults = { passed: results.length - failed.length, failed: failed.map((r) => `${r.name}: ${r.error.message}`) };
+  </script>
+</body>
+</html>
