@@ -193,13 +193,16 @@
   function flightCards() {
     const cheapest = Math.min(...S.flights.map(minFare));
     const fastest = Math.min(...S.flights.map((f) => f.blockMin));
+    const co2s = S.flights.map((f) => NB.co2(f));
+    const leastCO2 = Math.min(...co2s), mostCO2 = Math.max(...co2s);
     return S.flights.map((f, i) => ({ f, i })).sort((a, b) => SORTS[S.sort].fn(a.f, b.f)).map(({ f, i }, k) => {
       const min = minFare(f);
-      const badges = (min === cheapest ? '<span class="badge">Cheapest</span>' : '') + (f.blockMin === fastest ? '<span class="badge fast">Fastest</span>' : '');
+      const greener = co2s[i] === leastCO2 && leastCO2 < mostCO2 * 0.95; // only flag a real difference
+      const badges = (min === cheapest ? '<span class="badge">Cheapest</span>' : '') + (f.blockMin === fastest ? '<span class="badge fast">Fastest</span>' : '') + (greener ? '<span class="badge eco">Lowest CO₂</span>' : '');
       return `<button class="flight" data-i="${i}" style="animation-delay:${k * 70}ms">
           ${badges ? `<span class="badges">${badges}</span>` : ''}
           <div class="ft-times"><b>${NB.fmtTime(f.dep, f.from.tz)}</b><span class="ft-line">${I.plane}</span><b>${NB.fmtTime(f.arr, f.to.tz)}${f.dayDiff ? `<sup>${f.dayDiff > 0 ? '+' : ''}${f.dayDiff}</sup>` : ''}</b></div>
-          <div class="ft-meta"><span>${f.from.code}</span><span>${NB.fmtDur(f.blockMin)} · Nonstop</span><span>${f.to.code}</span></div>
+          <div class="ft-meta"><span>${f.from.code}</span><span>${NB.fmtDur(f.blockMin)} · Nonstop · <i class="co2 ${greener ? 'low' : ''}">${NB.fmtCO2(co2s[i])} CO₂</i></span><span>${f.to.code}</span></div>
           <div class="ft-foot"><span class="ac-tag">${f.aircraft.maker} ${f.aircraft.name}</span><span class="ft-num">${f.number}</span><span class="price">from<b>${NB.money(min)}</b></span></div>
         </button>`;
     }).join('');
@@ -230,7 +233,8 @@
       <div class="ph">${backBtn}<div style="flex:1"><h2>${S.from.code} → ${S.to.code}</h2><p>${NB.fmtDate(S.flights[0].dep, S.from.tz)} · ${S.flights.length} nonstop flights · ${Math.round(S.flights[0].dist).toLocaleString()} km</p></div></div>
       <div class="fare-cal" id="fareCal" role="group" aria-label="Fares on nearby dates">${fareCalendar()}</div>
       <div class="sortbar" id="sort" role="group" aria-label="Sort flights"><span>Sort</span>${Object.entries(SORTS).map(([k, v]) => `<button class="chip ${k === S.sort ? 'on' : ''}" data-sort="${k}" aria-pressed="${k === S.sort}">${v.label}</button>`).join('')}</div>
-      <div class="flights" id="flightList">${flightCards()}</div>`,
+      <div class="flights" id="flightList">${flightCards()}</div>
+      <p class="fine">CO₂ figures are rough per-person estimates in Economy, based on distance and aircraft type.</p>`,
 
     aircraft: () => {
       const f = S.flight, ac = f.aircraft;
@@ -241,7 +245,7 @@
       <div class="cabins">${ac.cabins.map((c, i) => `
         <button class="cabin" data-c="${c.id}" style="animation-delay:${i * 80}ms">
           <div class="cabin-top"><b>${c.name}</b><span class="price"><b>${NB.money(f.fares[c.id])}</b></span></div>
-          <div class="cabin-cfg"><span><i class="sw" style="background:${NB.cabinColor[c.id]}"></i>${NB.cfgString(c)}</span><span>${c.id === 'J' && ac.body === 'wide' ? 'lie-flat' : Math.round(c.pitch * 39.37) + '" pitch'}</span></div>
+          <div class="cabin-cfg"><span><i class="sw" style="background:${NB.cabinColor[c.id]}"></i>${NB.cfgString(c)}</span><span>${c.id === 'J' && ac.body === 'wide' ? 'lie-flat' : Math.round(c.pitch * 39.37) + '" pitch'}</span><span class="co2">${NB.fmtCO2(NB.co2(f, c.id))} CO₂</span></div>
           <ul class="perks">${c.perks.map((p) => `<li>${p}</li>`).join('')}</ul>
           <span class="left">${f.left[c.id]} left at this fare</span>
         </button>`).join('')}</div>`;
@@ -285,6 +289,7 @@
         <div class="sum-row"><span>Departs</span><span>${NB.fmtDate(f.dep, f.from.tz)}, ${NB.fmtTime(f.dep, f.from.tz)}</span></div>
         <div class="sum-row"><span>Arrives</span><span>${NB.fmtDate(f.arr, f.to.tz)}, ${NB.fmtTime(f.arr, f.to.tz)}</span></div>
         <div class="sum-row"><span>Aircraft</span><span>${f.aircraft.maker} ${f.aircraft.name}</span></div>
+        <div class="sum-row"><span>CO₂ estimate</span><span>${NB.fmtCO2(NB.co2(f, S.cabin))} per person</span></div>
         <div class="sum-row"><span>Passenger</span><span>${esc(S.pax.first)} ${esc(S.pax.last)}</span></div>
         <div class="sum-row"><span>Seat</span><span>${S.seat.id} · ${S.seat.type} · ${S.cabinName}</span></div>
         <div class="sum-row"><span>Extras</span><span>${S.meal} meal · ${S.bags} bag${S.bags === 1 ? '' : 's'}</span></div>

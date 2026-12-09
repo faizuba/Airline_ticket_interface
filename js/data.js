@@ -152,7 +152,7 @@
     A220: {
       id: 'A220', maker: 'Airbus', name: 'A220-300', nick: '', body: 'narrow',
       length: 38.7, span: 35.1, fusW: 3.7, mach: 0.78, cruiseKmh: 829, range: 6300, ceiling: 41000,
-      engines: '2 × Pratt & Whitney PW1500G', engShort: 'PW1500G',
+      co2: 0.075, engines: '2 × Pratt & Whitney PW1500G', engShort: 'PW1500G',
       blurb: 'Whisper-quiet geared turbofans and a 2-3 layout, so only one middle seat per row.',
       wing: { rootLE: 0.4, root: 6.2, tip: 1.5, sweep: 26, kink: 0.34, eng: 0.33, nacL: 4.8, nacW: 2.2, tipStyle: 'plain' },
       cabins: [
@@ -163,7 +163,7 @@
     A21N: {
       id: 'A21N', maker: 'Airbus', name: 'A321neo', nick: '', body: 'narrow',
       length: 44.51, span: 35.8, fusW: 3.95, mach: 0.78, cruiseKmh: 833, range: 7400, ceiling: 39800,
-      engines: '2 × CFM LEAP-1A', engShort: 'LEAP-1A',
+      co2: 0.071, engines: '2 × CFM LEAP-1A', engShort: 'LEAP-1A',
       blurb: 'The long, efficient single-aisle workhorse. Sharklet wingtips trim fuel burn by up to 4%.',
       wing: { rootLE: 0.375, root: 6.4, tip: 1.6, sweep: 26, kink: 0.34, eng: 0.34, nacL: 5.2, nacW: 2.5, tipStyle: 'sharklet' },
       cabins: [
@@ -174,7 +174,7 @@
     B789: {
       id: 'B789', maker: 'Boeing', name: '787-9', nick: 'Dreamliner', body: 'wide',
       length: 62.8, span: 60.1, fusW: 5.77, mach: 0.85, cruiseKmh: 903, range: 14010, ceiling: 43000,
-      engines: '2 × GE GEnx-1B', engShort: 'GEnx-1B',
+      co2: 0.073, engines: '2 × GE GEnx-1B', engShort: 'GEnx-1B',
       blurb: 'Carbon-composite fuselage, bigger dimmable windows and a lower cabin altitude, so you land less tired.',
       wing: { rootLE: 0.37, root: 11.2, tip: 2.0, sweep: 32, kink: 0.34, eng: 0.31, nacL: 7.2, nacW: 3.4, tipStyle: 'raked' },
       cabins: [
@@ -186,7 +186,7 @@
     A359: {
       id: 'A359', maker: 'Airbus', name: 'A350-900', nick: 'XWB', body: 'wide',
       length: 66.8, span: 64.75, fusW: 5.96, mach: 0.85, cruiseKmh: 903, range: 15000, ceiling: 43100,
-      engines: '2 × Rolls-Royce Trent XWB', engShort: 'Trent XWB',
+      co2: 0.068, engines: '2 × Rolls-Royce Trent XWB', engShort: 'Trent XWB',
       blurb: 'Extra-wide body with near-vertical sidewalls and curved, morphing wingtips built for ultra-long haul.',
       wing: { rootLE: 0.37, root: 11.8, tip: 2.0, sweep: 31, kink: 0.34, eng: 0.31, nacL: 7.6, nacW: 3.6, tipStyle: 'curved' },
       cabins: [
@@ -198,7 +198,7 @@
     B77W: {
       id: 'B77W', maker: 'Boeing', name: '777-300ER', nick: '', body: 'wide',
       length: 73.9, span: 64.8, fusW: 6.2, mach: 0.84, cruiseKmh: 905, range: 13650, ceiling: 43100,
-      engines: '2 × GE90-115B', engShort: 'GE90-115B',
+      co2: 0.084, engines: '2 × GE90-115B', engShort: 'GE90-115B',
       blurb: 'The big twin. Its GE90 engines are as wide as a 737 fuselage. 3-4-3 in economy.',
       wing: { rootLE: 0.375, root: 12.8, tip: 2.3, sweep: 32, kink: 0.34, eng: 0.3, nacL: 8.0, nacW: 4.2, tipStyle: 'raked' },
       cabins: [
@@ -213,6 +213,16 @@
     return s + rows * c.layout.replace(/\|/g, '').length;
   }, 0);
   NB.cfgString = (c) => c.layout.split('|').map((g) => g.length).join('-');
+
+  /** Rough CO₂ per passenger in kg: a fixed take-off and landing share plus distance × the
+      aircraft's economy rate (aircraft.co2, kg per passenger-km), scaled for the extra floor
+      space premium cabins take up. Business is ×1.5 on narrow-bodies and ×2.9 with lie-flat beds. */
+  NB.co2 = (f, cabin = 'Y') => {
+    const ac = f.aircraft;
+    const space = cabin === 'J' ? (ac.body === 'wide' ? 2.9 : 1.5) : cabin === 'W' ? 1.6 : 1;
+    return Math.round((25 + f.dist * ac.co2 * space) / 5) * 5;
+  };
+  NB.fmtCO2 = (kg) => (kg < 1000 ? `${kg} kg` : `${(kg / 1000).toFixed(1)} t`);
 
   /* ---------- flight search ---------- */
   NB.searchFlights = (fromCode, toCode, dateStr) => {

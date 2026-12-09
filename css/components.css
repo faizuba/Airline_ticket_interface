@@ -124,6 +124,11 @@
 .badges { position: absolute; top: -9px; right: 14px; display: flex; gap: 4px; }
 .badge { padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: #1a1206; background: var(--accent); }
 .badge.fast { background: var(--mint); color: #062a1f; }
+.badge.eco { background: #a6e388; color: #132a06; }
+.co2 { font-style: normal; }
+.ft-meta .co2.low { color: #a6e388; }
+.cabin-cfg .co2 { margin-left: auto; }
+.fine { margin: 12px 2px 0; font-size: 11px; line-height: 1.45; color: var(--faint); }
 
 /* ---------- Cabins ---------- */
 .cabins { display: grid; gap: 10px; }
