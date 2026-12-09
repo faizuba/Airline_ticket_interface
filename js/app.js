@@ -608,21 +608,78 @@
   }
   function stopCountdown() { clearInterval(countdownTimer); countdownTimer = null; }
 
+  /** Hand a file to the browser as a download. */
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   /** Download the finished boarding pass as a PNG. */
   function savePass() {
     if (!S.ticket) return;
     NB.Pass.toCanvas().toBlob((blob) => {
       if (!blob) return toast('Sorry, the image could not be created');
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `nimbus-boarding-pass-${S.ticket.pnr}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      download(blob, `nimbus-boarding-pass-${S.ticket.pnr}.png`);
       toast('Boarding pass saved as an image');
     }, 'image/png');
+  }
+
+  /* ---------- calendar event (.ics) ---------- */
+  const icsTime = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const icsText = (s) => String(s).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  /** Fold a content line at 75 bytes, as the iCalendar format asks. */
+  function icsFold(line) {
+    const enc = new TextEncoder();
+    const out = [];
+    let cur = '', bytes = 0;
+    for (const ch of line) {
+      const n = enc.encode(ch).length;
+      if (bytes + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
+      cur += ch;
+      bytes += n;
+    }
+    out.push(cur);
+    return out.join('\r\n ');
+  }
+  function calendarFile() {
+    const f = S.flight, t = S.ticket, A = f.from, B = f.to;
+    const board = new Date(f.dep.getTime() - 40 * 60000);
+    const desc = [
+      `Seat ${S.seat.id} · ${S.cabinName}`,
+      `Boarding ${NB.fmtTime(board, A.tz)} at gate ${t.gate} (local time)`,
+      `Arrives ${B.city} (${B.code}) ${NB.fmtDate(f.arr, B.tz)} at ${NB.fmtTime(f.arr, B.tz)} local time`,
+      `Aircraft: ${f.aircraft.maker} ${f.aircraft.name}`,
+      `Booking reference ${t.pnr}`,
+      'Nimbus Air demo booking: not a real ticket.',
+    ].join('\n');
+    const lines = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nimbus Air//Booking demo//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      `UID:${t.pnr}-${f.id}@nimbus-air.demo`,
+      `DTSTAMP:${icsTime(new Date())}`,
+      `DTSTART:${icsTime(f.dep)}`,
+      `DTEND:${icsTime(f.arr)}`,
+      `SUMMARY:${icsText(`${f.number} ${A.code} → ${B.code}`)}`,
+      `LOCATION:${icsText(`${A.name}, ${A.city} (${A.code})`)}`,
+      `DESCRIPTION:${icsText(desc)}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT3H',
+      `DESCRIPTION:${icsText(`Time to head to ${A.code}: ${f.number} departs in 3 hours`)}`,
+      'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR',
+    ];
+    return lines.map(icsFold).join('\r\n') + '\r\n';
+  }
+  /** Download the flight as a calendar event, with a reminder 3 hours before departure. */
+  function saveCalendar() {
+    if (!S.ticket) return;
+    download(new Blob([calendarFile()], { type: 'text/calendar;charset=utf-8' }), `nimbus-${S.flight.number.replace(/\s+/g, '')}-${S.ticket.pnr}.ics`);
+    toast('Calendar event downloaded: open it to add the flight');
   }
 
   function reset() {
@@ -654,6 +711,7 @@
   });
   $('#againBtn').addEventListener('click', reset);
   $('#saveBtn').addEventListener('click', savePass);
+  $('#calBtn').addEventListener('click', saveCalendar);
   window.addEventListener('resize', updateInsets);
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && S.step === 'search' && !busy && document.activeElement.tagName !== 'BUTTON') search();

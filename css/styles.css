@@ -258,4 +258,7 @@ body[data-step="board"] .countdown { opacity: 1; transform: translate(-50%, 0); 
   .hero { left: 20px; right: 20px; top: 28%; }
   .steps { display: none; }
   .cam-hint { display: none; }
+  .final-actions { width: calc(100vw - 24px); bottom: 14px; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .final-actions .btn { height: 40px; padding: 0 14px; font-size: 13px; }
+  .countdown { bottom: 118px; }
 }
