@@ -39,6 +39,7 @@
     moon: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     seat: '<svg viewBox="0 0 24 24"><path d="M6 4h9a2 2 0 0 1 2 2v7H8a2 2 0 0 1-2-2zM5 14h13v3H5zM7 17v3M16 17v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     spark: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></svg>',
   };
   const backBtn = '<button class="back" data-back aria-label="Back">' + I.back + '</button>';
@@ -294,6 +295,7 @@
         <div class="sum-row"><span>Seat</span><span>${S.seat.id} · ${S.seat.type} · ${S.cabinName}</span></div>
         <div class="sum-row"><span>Extras</span><span>${S.meal} meal · ${S.bags} bag${S.bags === 1 ? '' : 's'}</span></div>
       </div>
+      ${timeNote()}
       <p class="section-label">Price</p>
       <div class="summary">
         <div class="sum-row"><span>${S.cabinName} fare</span><span>${NB.money(t.fare)}</span></div>
@@ -309,6 +311,23 @@
 
     board: () => '',
   };
+
+  /** Local arrival time, how far the clocks move, and a short tip for adjusting. */
+  function timeNote() {
+    const f = S.flight, A = f.from, B = f.to;
+    const shift = NB.timeShift(f), body = NB.bodyShift(shift);
+    const hrs = (h) => { const n = Math.abs(h); return `${Number.isInteger(n) ? n : n.toFixed(1)} hour${n === 1 ? '' : 's'}`; };
+    const day = f.dayDiff === 0 ? 'the same day' : f.dayDiff === 1 ? 'the next day'
+      : f.dayDiff > 1 ? `${f.dayDiff} days after you leave` : 'the calendar day before you left';
+    const land = `You land in ${B.city} at <b>${NB.fmtTime(f.arr, B.tz)} on ${NB.fmtDate(f.arr, B.tz)}</b>, ${day}.`;
+    if (!shift) return `<div class="note time">${I.clock}<span>${land} No time change: ${B.city} and ${A.city} share a clock.</span></div>`;
+    const clock = `${B.city} is <b>${hrs(shift)} ${shift > 0 ? 'ahead of' : 'behind'}</b> ${A.city}, so it'll feel like ${NB.fmtTime(f.arr, A.tz)} to your body.`;
+    const other = Math.sign(body) !== Math.sign(shift) ? ` Across the date line that's like moving ${hrs(body)} ${body > 0 ? 'ahead' : 'back'}.` : '';
+    const tip = Math.abs(body) < 3 ? 'A small change, so jet lag should be mild.'
+      : body > 0 ? 'Moving the clock forward is usually harder: try to sleep on board, and get daylight early in the day once you arrive.'
+      : 'Moving the clock back is usually easier: stay up until local evening, and get daylight in the afternoon.';
+    return `<div class="note time">${I.clock}<span>${land} ${clock}${other} ${tip}</span></div>`;
+  }
 
   function totals() {
     const fare = S.flight.fares[S.cabin];

@@ -117,6 +117,10 @@
     const off = NB.tzOffsetMin(tz, new Date(guess));
     return new Date(guess - off * 60000);
   };
+  /** Hours the destination clock is ahead of the origin clock when you land (negative = behind). */
+  NB.timeShift = (f) => (NB.tzOffsetMin(f.to.tz, f.arr) - NB.tzOffsetMin(f.from.tz, f.arr)) / 60;
+  /** The same change as your body feels it: never more than 12 hours either way. */
+  NB.bodyShift = (h) => ((((h % 24) + 36) % 24) - 12) || 0;
   NB.fmtTime = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
   NB.fmtDate = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short' }).format(date);
   NB.fmtDay = (date, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);

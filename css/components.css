@@ -191,6 +191,9 @@
 .summary .total span:last-child { font-size: 22px; font-weight: 800; }
 .note { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px; border-radius: 12px; background: rgba(111,227,255,.07); border: 1px solid rgba(111,227,255,.18); color: var(--muted); font-size: 12px; line-height: 1.45; }
 .note svg { flex: none; width: 16px; height: 16px; color: var(--cyan); margin-top: 1px; }
+.note.time { background: rgba(255,181,71,.07); border-color: rgba(255,181,71,.2); }
+.note.time svg { color: var(--accent); }
+.note b { color: var(--ink); font-weight: 650; }
 .sun-note { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,181,71,.08); border: 1px solid rgba(255,181,71,.22); color: var(--muted); font-size: 12px; line-height: 1.45; }
 .sun-note svg { flex: none; width: 16px; height: 16px; color: var(--accent); margin-top: 1px; }
 .sun-note b { color: var(--ink); font-weight: 600; }
