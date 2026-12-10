@@ -234,7 +234,7 @@
   NB.bagNote = (cabinId, cabinName) => {
     const incl = NB.bagsIncluded[cabinId] || 0;
     return incl
-      ? `${incl} included with ${cabinName}`
+      ? `${incl} included with ${cabinName}, then $${bagPrice(incl)} each`
       : `First bag $${bagPrice(0)}, then $${bagPrice(1)} each`;
   };
 

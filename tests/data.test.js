@@ -159,6 +159,12 @@ test('bag fees: premium cabins include 2 bags, then $45 each', () => {
   });
 });
 
+test('the bag note says what is included and what extra bags cost', () => {
+  assert.equal(NB.bagNote('Y', 'Economy'), 'First bag $35, then $45 each');
+  assert.equal(NB.bagNote('W', 'Premium Economy'), '2 included with Premium Economy, then $45 each');
+  assert.equal(NB.bagNote('J', 'Business'), '2 included with Business, then $45 each');
+});
+
 test('every cabin perk that mentions bags matches the bag allowance', () => {
   let checked = 0;
   Object.values(NB.aircraft).forEach((ac) => ac.cabins.forEach((c) => {
