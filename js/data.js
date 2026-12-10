@@ -218,6 +218,25 @@
   }, 0);
   NB.cfgString = (c) => c.layout.split('|').map((g) => g.length).join('-');
 
+  /* ---------- checked bags ----------
+     The one place the bag allowance lives. */
+  NB.bagsIncluded = { J: 2, W: 1, Y: 0 };
+  /** Price of a passenger's checked bag by position (0 = first bag): $35, then $45 each. */
+  const bagPrice = (i) => (i === 0 ? 35 : 45);
+  /** Total fee for `count` checked bags in a cabin; the cabin's included bags are free. */
+  NB.bagFee = (cabinId, count) => {
+    let fee = 0;
+    for (let i = NB.bagsIncluded[cabinId] || 0; i < count; i++) fee += bagPrice(i);
+    return fee;
+  };
+  /** One-line explanation of the bag allowance for the details step. */
+  NB.bagNote = (cabinId, cabinName) => {
+    const incl = NB.bagsIncluded[cabinId] || 0;
+    return incl
+      ? `${incl} included with ${cabinName}`
+      : `First bag $${bagPrice(0)}, then $${bagPrice(1)} each`;
+  };
+
   /** Rough CO₂ per passenger in kg: a fixed take-off and landing share plus distance × the
       aircraft's economy rate (aircraft.co2, kg per passenger-km), scaled for the extra floor
       space premium cabins take up. Business is ×1.5 on narrow-bodies and ×2.9 with lie-flat beds. */
