@@ -142,6 +142,37 @@ test('boarding groups go front cabins first', () => {
   assert.equal(NB.boardingGroup(null), '—');
 });
 
+/* ---------- checked bags ---------- */
+test('bag fees: economy pays for every bag, $35 then $45', () => {
+  assert.equal(NB.bagFee('Y', 0), 0, 'no bags');
+  assert.equal(NB.bagFee('Y', 1), 35, 'first bag');
+  assert.equal(NB.bagFee('Y', 2), 80, 'second bag is $45');
+  assert.equal(NB.bagFee('Y', 3), 125, 'third bag is $45');
+});
+
+test('bag fees: premium cabins include 2 bags, then $45 each', () => {
+  ['W', 'J'].forEach((id) => {
+    assert.equal(NB.bagFee(id, 0), 0, `${id}: no bags`);
+    assert.equal(NB.bagFee(id, 1), 0, `${id}: one bag is included`);
+    assert.equal(NB.bagFee(id, 2), 0, `${id}: two bags are included`);
+    assert.equal(NB.bagFee(id, 3), 45, `${id}: the third bag is $45`);
+  });
+});
+
+test('every cabin perk that mentions bags matches the bag allowance', () => {
+  let checked = 0;
+  Object.values(NB.aircraft).forEach((ac) => ac.cabins.forEach((c) => {
+    assert.ok(c.id in NB.bagsIncluded, `${ac.id} ${c.name}: has a bag allowance`);
+    c.perks.forEach((perk) => {
+      const m = /(\d+) bags?/i.exec(perk);
+      if (!m) return;
+      checked++;
+      assert.equal(+m[1], NB.bagsIncluded[c.id], `${ac.id} ${c.name}: perk "${perk}"`);
+    });
+  }));
+  assert.ok(checked > 0, 'at least one cabin advertises bags, so this test is checking something');
+});
+
 /* ---------- CO₂ ---------- */
 test('CO₂ estimate grows with distance and cabin space', () => {
   const trip = (id, dist) => ({ aircraft: NB.aircraft[id], dist });

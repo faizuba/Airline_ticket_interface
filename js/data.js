@@ -219,8 +219,9 @@
   NB.cfgString = (c) => c.layout.split('|').map((g) => g.length).join('-');
 
   /* ---------- checked bags ----------
-     The one place the bag allowance lives. */
-  NB.bagsIncluded = { J: 2, W: 1, Y: 0 };
+     The one place the bag allowance lives. Keep it in step with the cabin perks
+     above: a test checks that any perk like '2 bags' matches. */
+  NB.bagsIncluded = { J: 2, W: 2, Y: 0 };
   /** Price of a passenger's checked bag by position (0 = first bag): $35, then $45 each. */
   const bagPrice = (i) => (i === 0 ? 35 : 45);
   /** Total fee for `count` checked bags in a cabin; the cabin's included bags are free. */
