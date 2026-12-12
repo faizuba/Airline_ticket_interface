@@ -332,9 +332,7 @@
   function totals() {
     const fare = S.flight.fares[S.cabin];
     const seatFee = S.seat ? S.seat.price : 0;
-    const incl = S.cabin === 'J' ? 2 : S.cabin === 'W' ? 1 : 0;
-    let bagFee = 0;
-    for (let i = 0; i < S.bags; i++) bagFee += i < incl ? 0 : i === 0 ? 35 : 45;
+    const bagFee = NB.bagFee(S.cabin, S.bags);
     const taxes = Math.round(fare * 0.11 + 38);
     return { fare, seatFee, bagFee, taxes, total: fare + seatFee + bagFee + taxes };
   }
@@ -527,11 +525,7 @@
       $('#toDetails').addEventListener('click', () => { if (S.seat) go('details'); });
     },
     details() {
-      const bagNote = () => {
-        const incl = S.cabin === 'J' ? 2 : S.cabin === 'W' ? 1 : 0;
-        $('#bagNote').textContent = incl ? `${incl} included with ${S.cabinName}` : 'First bag $35, then $45 each';
-      };
-      bagNote();
+      $('#bagNote').textContent = NB.bagNote(S.cabin, S.cabinName);
       ['first', 'last', 'email'].forEach((k) => $('#' + k).addEventListener('input', (e) => {
         S.pax[k] = e.target.value.trim();
         e.target.closest('.field').classList.remove('invalid');

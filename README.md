@@ -16,7 +16,7 @@ then visit <http://localhost:8000>.
 
 ## Tests
 
-Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving, the sun's position, flight search, seat maps, boarding groups and CO₂ estimates. Nothing needs installing.
+Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving, the sun's position, flight search, seat maps, boarding groups, checked-bag fees and CO₂ estimates. Nothing needs installing.
 
 ## The booking flow
 
