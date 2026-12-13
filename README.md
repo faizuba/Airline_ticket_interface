@@ -24,7 +24,7 @@ The live site is served by GitHub Pages straight from the `main` branch: **Setti
 
 ## Tests
 
-Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving, the sun's position, flight search, seat maps, boarding groups, checked-bag fees and CO₂ estimates. Nothing needs installing.
+Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving, the sun's position, flight search, seat maps, boarding groups, checked-bag fees, the price breakdown and CO₂ estimates. It also checks the calendar file (`js/ics.js`): line folding, escaping and the event's times. Nothing needs installing.
 
 ## The booking flow
 
@@ -58,14 +58,15 @@ index.html          page shell and scene layers
 css/styles.css      layout, step choreography, responsive rules
 css/components.css  panels, cards, seat map and boarding pass
 js/data.js          airports, aircraft specs, flight search, seat-map builder
+js/ics.js           calendar (.ics) file for a booked flight
 js/geo.js           dotted globe, great-circle route, altitude profile
 js/sky.js           cloud scenes and the dive / climb camera moves
 js/plane.js         top-down aircraft, x-ray cabin, camera and seat input
 js/pass.js          the boarding pass that fills in as you book
 js/app.js           booking state machine and panel views
-tests/              browser test page for js/data.js
 favicon.svg         tab icon (apple-touch-icon.png for phone home screens)
 og-image.png        preview picture for shared links
+tests/              browser test page for js/data.js and js/ics.js
 ```
 
 Results are seeded by route and date, so the same search always returns the same flights, fares and taken seats.

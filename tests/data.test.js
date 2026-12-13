@@ -190,3 +190,41 @@ test('CO₂ estimate grows with distance and cabin space', () => {
   assert.equal(NB.fmtCO2(430), '430 kg');
   assert.equal(NB.fmtCO2(1234), '1.2 t');
 });
+
+/* ---------- price breakdown ---------- */
+test('price breakdown: fare, seat, bags and taxes add up to the total', () => {
+  const p = NB.priceBreakdown(499, 'Y', { price: 59 }, 2);
+  assert.equal(p.seatFee, 59);
+  assert.equal(p.bagFee, 80, '$35 + $45 in economy');
+  assert.equal(p.taxes, 93, '11% of $499 is $54.89, plus $38, rounded');
+  assert.equal(p.total, 499 + 59 + 80 + 93);
+});
+
+test('price breakdown: no seat chosen yet and included bags cost nothing', () => {
+  const p = NB.priceBreakdown(1899, 'J', null, 2);
+  assert.equal(p.seatFee, 0, 'no seat yet');
+  assert.equal(p.bagFee, 0, 'business includes 2 bags');
+  assert.equal(p.total, 1899 + p.taxes);
+});
+
+test('price breakdown: the receipt adds up for every flight, cabin, seat tier and bag count', () => {
+  let checked = 0;
+  [['JFK', 'LHR'], ['SFO', 'HND'], ['ORD', 'LAX']].forEach(([from, to]) => {
+    if (!NB.airports[from] || !NB.airports[to]) return;
+    NB.searchFlights(from, to, '2026-12-22').forEach((f) => {
+      const map = NB.buildSeatMap(f.aircraft, f);
+      map.cabins.forEach((c) => {
+        const seats = map.rows.flatMap((r) => r.seats).filter((s) => s.cabin === c.id);
+        const tiers = [...new Map(seats.map((s) => [s.price, s])).values()]; // one seat per price
+        tiers.forEach((seat) => [0, 1, 2, 3].forEach((bags) => {
+          const p = NB.priceBreakdown(f.fares[c.id], c.id, seat, bags);
+          ['fare', 'seatFee', 'bagFee', 'taxes'].forEach((k) => assert.ok(Number.isInteger(p[k]), `${f.id} ${c.id}: ${k} is whole dollars`));
+          assert.equal(p.total, p.fare + p.seatFee + p.bagFee + p.taxes, `${f.id} ${c.id}: total is the sum of the rows`);
+          assert.ok(p.total >= f.fares[c.id], `${f.id} ${c.id}: never less than the fare advertised`);
+          checked++;
+        }));
+      });
+    });
+  });
+  assert.ok(checked > 100, `checked ${checked} combinations`);
+});
