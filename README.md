@@ -23,7 +23,7 @@ Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> wh
 | Step | What happens |
 | --- | --- |
 | **Search** | Pick from 15 airports or a popular route. |
-| **Flights** | A dotted globe draws the great-circle route. You also get distance, block time, heading, cruise level, ground speed, time difference and a climb/cruise/descent profile. Each flight lists its aircraft type. |
+| **Flights** | A dotted globe draws the great-circle route. You also get distance, block time, heading, cruise level, ground speed, time difference and a climb/cruise/descent profile. Each flight lists its aircraft type. The address bar keeps the route and date, so a link like `?from=JFK&to=LHR&date=2026-12-22` opens straight onto those flights, and the share button copies it. |
 | **Aircraft** | The camera pitches down and plunges through the clouds, then reveals your aircraft from above with blueprint callouts for wingspan, length and engines. |
 | **Seat** | A scan line sweeps nose to tail and the roof turns to x-ray, showing the real cabin layout: exits, galleys, windows, and seat pricing on hover. |
 | **Details & Pay** | Passenger name, meal and bags, then a full price breakdown. |

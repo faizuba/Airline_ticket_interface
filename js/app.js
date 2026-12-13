@@ -40,6 +40,7 @@
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     seat: '<svg viewBox="0 0 24 24"><path d="M6 4h9a2 2 0 0 1 2 2v7H8a2 2 0 0 1-2-2zM5 14h13v3H5zM7 17v3M16 17v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
     clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    share: '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     spark: '<svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></svg>',
   };
   const backBtn = '<button class="back" data-back aria-label="Back">' + I.back + '</button>';
@@ -93,7 +94,7 @@
   function back() {
     if (busy) return;
     const s = S.step;
-    if (s === 'flights') { NB.Sky.tilt(0); S.from = S.to = null; go('search'); }
+    if (s === 'flights') { NB.Sky.tilt(0); S.from = S.to = null; setLink(false); go('search'); }
     else if (s === 'aircraft') {
       busy = true;
       S.flight = null; S.cabin = null; S.seat = null;
@@ -231,7 +232,7 @@
       <button class="btn primary block" id="searchBtn">Search flights ${I.plane.replace('<svg', '<svg style="transform:rotate(90deg)"')}</button>`,
 
     flights: () => `
-      <div class="ph">${backBtn}<div style="flex:1"><h2>${S.from.code} → ${S.to.code}</h2><p>${NB.fmtDate(S.flights[0].dep, S.from.tz)} · ${S.flights.length} nonstop flights · ${Math.round(S.flights[0].dist).toLocaleString()} km</p></div></div>
+      <div class="ph">${backBtn}<div style="flex:1"><h2>${S.from.code} → ${S.to.code}</h2><p>${NB.fmtDate(S.flights[0].dep, S.from.tz)} · ${S.flights.length} nonstop flights · ${Math.round(S.flights[0].dist).toLocaleString()} km</p></div><button class="back" id="shareBtn" aria-label="Share a link to this search" title="Share a link to this search">${I.share}</button></div>
       <div class="fare-cal" id="fareCal" role="group" aria-label="Fares on nearby dates">${fareCalendar()}</div>
       <div class="sortbar" id="sort" role="group" aria-label="Sort flights"><span>Sort</span>${Object.entries(SORTS).map(([k, v]) => `<button class="chip ${k === S.sort ? 'on' : ''}" data-sort="${k}" aria-pressed="${k === S.sort}">${v.label}</button>`).join('')}</div>
       <div class="flights" id="flightList">${flightCards()}</div>
@@ -488,8 +489,10 @@
         S.date = b.dataset.day;
         S.flights = NB.searchFlights(S.from.code, S.to.code, S.date);
         renderRoute();
+        setLink(true);
         go('flights');
       }));
+      $('#shareBtn').addEventListener('click', shareSearch);
       $$('[data-sort]').forEach((b) => b.addEventListener('click', () => {
         S.sort = b.dataset.sort;
         $$('[data-sort]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
@@ -564,7 +567,30 @@
     NB.Globe.setRoute(S.from, S.to);
     renderRoute();
     NB.Sky.tilt(0.12);
+    setLink(true);
     go('flights');
+  }
+
+  /* ---------- shareable search links: ?from=JFK&to=LHR&date=2026-12-22 ---------- */
+  const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + 'T00:00:00Z'));
+  /** Keep the address bar in step with the search, so it can be copied, bookmarked or shared. */
+  function setLink(on) {
+    try { history.replaceState(null, '', on ? `?from=${S.fromCode}&to=${S.toCode}&date=${S.date}` : location.pathname); } catch (_) { /* blocked in some sandboxes */ }
+  }
+  /** The search a shared link asks for, if it names two different airports we fly to. */
+  function linkedSearch() {
+    const q = new URLSearchParams(location.search);
+    const from = (q.get('from') || '').toUpperCase(), to = (q.get('to') || '').toUpperCase(), date = q.get('date') || '';
+    if (!NB.airports[from] || !NB.airports[to] || from === to) return null;
+    const ok = isDay(date) && date >= localToday();
+    return { from, to, date: ok ? date : null, stale: !!date && !ok };
+  }
+  function shareSearch() {
+    const url = location.href;
+    const title = `Nimbus Air: ${S.from.city} to ${S.to.city}, ${dayFmt(S.date, { day: 'numeric', month: 'short' })}`;
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { navigator.share({ title, url }).catch(() => {}); return; }
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject())
+      .then(() => toast('Link copied: it opens straight onto these flights'), () => toast(`Copy this link: ${esc(url)}`));
   }
 
   function chooseFlight(f) {
@@ -735,6 +761,7 @@
     NB.Pass.reset();
     stopCountdown();
     NB.Sky.rise(false).then(() => { busy = false; });
+    setLink(false);
     go('search');
   }
 
@@ -768,12 +795,22 @@
       else if (e.key === 'Enter' && S.seat && document.activeElement === document.body) go('details');
     }
   });
-  // start from the last search, if this browser has one (and its date hasn't passed)
-  const last = loadRecent()[0];
-  if (last) {
-    S.fromCode = last.from;
-    S.toCode = last.to;
-    if (last.date >= localToday()) S.date = last.date;
+  const linked = linkedSearch();
+  if (linked) {
+    // a shared link opens straight onto its flights
+    S.fromCode = linked.from;
+    S.toCode = linked.to;
+    if (linked.date) S.date = linked.date;
+    search();
+    if (linked.stale) setTimeout(() => toast(`That link's date has passed, so here are flights for ${dayFmt(S.date, { day: 'numeric', month: 'long' })}`), 600);
+  } else {
+    // start from the last search, if this browser has one (and its date hasn't passed)
+    const last = loadRecent()[0];
+    if (last) {
+      S.fromCode = last.from;
+      S.toCode = last.to;
+      if (last.date >= localToday()) S.date = last.date;
+    }
+    go('search');
   }
-  go('search');
 })();
