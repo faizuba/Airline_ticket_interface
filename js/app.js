@@ -330,11 +330,7 @@
   }
 
   function totals() {
-    const fare = S.flight.fares[S.cabin];
-    const seatFee = S.seat ? S.seat.price : 0;
-    const bagFee = NB.bagFee(S.cabin, S.bags);
-    const taxes = Math.round(fare * 0.11 + 38);
-    return { fare, seatFee, bagFee, taxes, total: fare + seatFee + bagFee + taxes };
+    return NB.priceBreakdown(S.flight.fares[S.cabin], S.cabin, S.seat, S.bags);
   }
 
   /* ---------- seat helpers ---------- */
