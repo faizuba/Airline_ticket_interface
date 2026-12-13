@@ -2,6 +2,8 @@
 
 A cinematic airline booking interface. You start above a sunset sea of clouds, pick a route, then the camera dives through the cloud deck onto a bird's-eye view of the exact aircraft you'll fly, and you choose your seat on the plane itself. A boarding pass builds itself in the corner as you go.
 
+**Live site:** <https://faizuba.github.io/Airline_ticket_interface/>
+
 > Nimbus Air is a fictional airline. Flights, fares and seat availability are generated, and checkout is a demo: no payment details are collected and no real ticket is issued.
 
 ## Run it
@@ -13,6 +15,12 @@ python3 -m http.server 8000
 ```
 
 then visit <http://localhost:8000>.
+
+## Publishing
+
+The live site is served by GitHub Pages straight from the `main` branch: **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `(root)`**. Every push to `main` updates it within a minute or two. There is no build step; the empty `.nojekyll` file tells Pages to serve the files as they are.
+
+`og-image.png` is the picture shown when the link is shared, and `favicon.svg` / `apple-touch-icon.png` are the browser-tab and home-screen icons. If the site moves to another address, update the `og:url`, `og:image` and `canonical` tags in `index.html` to match.
 
 ## Tests
 
@@ -56,6 +64,8 @@ js/plane.js         top-down aircraft, x-ray cabin, camera and seat input
 js/pass.js          the boarding pass that fills in as you book
 js/app.js           booking state machine and panel views
 tests/              browser test page for js/data.js
+favicon.svg         tab icon (apple-touch-icon.png for phone home screens)
+og-image.png        preview picture for shared links
 ```
 
 Results are seeded by route and date, so the same search always returns the same flights, fares and taken seats.
