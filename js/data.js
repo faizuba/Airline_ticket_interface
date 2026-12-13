@@ -238,6 +238,18 @@
       : `First bag $${bagPrice(0)}, then $${bagPrice(1)} each`;
   };
 
+  /* ---------- price breakdown ----------
+     What the review step lists and the "Confirm & pay" button charges. Taxes and
+     fees are 11% of the fare plus $38, rounded to the dollar; seat and bag fees
+     aren't taxed. Every part is a whole number of dollars, so the rows always
+     add up to the total shown. */
+  NB.priceBreakdown = (fare, cabinId, seat, bags) => {
+    const seatFee = seat ? seat.price : 0;
+    const bagFee = NB.bagFee(cabinId, bags);
+    const taxes = Math.round(fare * 0.11 + 38);
+    return { fare, seatFee, bagFee, taxes, total: fare + seatFee + bagFee + taxes };
+  };
+
   /** Rough CO₂ per passenger in kg: a fixed take-off and landing share plus distance × the
       aircraft's economy rate (aircraft.co2, kg per passenger-km), scaled for the extra floor
       space premium cabins take up. Business is ×1.5 on narrow-bodies and ×2.9 with lie-flat beds. */
