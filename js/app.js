@@ -613,6 +613,7 @@
 
   function chooseFlight(f) {
     if (busy) return;
+    if (!NB.isBookable(f)) { toast(`Booking for ${f.number} has just closed`); go('flights'); return; } // the list was open a while
     busy = true;
     S.flight = f;
     S.map = NB.buildSeatMap(f.aircraft, f);
@@ -634,6 +635,7 @@
 
   function pay() {
     if (busy) return;
+    if (!NB.isBookable(S.flight)) return toast(`Sorry, booking for ${S.flight.number} closed ${NB.bookingCutoffMin} minutes before departure. Go back to pick another flight.`);
     busy = true;
     const btn = $('#payBtn');
     btn.disabled = true;
