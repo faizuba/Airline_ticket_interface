@@ -90,6 +90,11 @@
   animation: rise .5s var(--ease) both;
 }
 .flight:hover { transform: translateY(-2px); border-color: rgba(255, 181, 71, .55); background: rgba(255,255,255,.09); }
+.flight.closed { cursor: not-allowed; }
+.flight.closed > * { opacity: .45; } /* on the children: the card's entrance animation keeps its own opacity at 1 */
+.flight.closed:hover { transform: none; border-color: var(--line); background: rgba(255,255,255,.05); }
+.price.closed-tag { font-weight: 600; letter-spacing: .02em; }
+.flights-note { margin: -4px 0 16px; }
 .ft-times { display: flex; align-items: center; gap: 12px; }
 .ft-times b { font-family: var(--mono); font-size: 20px; font-weight: 600; }
 .ft-times sup { font-size: 10px; color: var(--accent); margin-left: 2px; }
