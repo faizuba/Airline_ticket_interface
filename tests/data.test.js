@@ -117,6 +117,36 @@ test('short routes get narrow-bodies and long-haul gets wide-bodies', () => {
   assert.ok(NB.searchFlights('DXB', 'SYD', '2026-12-22').every((f) => f.aircraft.body === 'wide'));
 });
 
+/* ---------- booking cut-off ---------- */
+test('booking closes 60 minutes before departure', () => {
+  const f = { dep: new Date('2026-12-22T12:00:00Z') };
+  assert.equal(NB.bookingCutoffMin, 60);
+  assert.ok(NB.isBookable(f, new Date('2026-12-21T12:00:00Z')), 'a day before: open');
+  assert.ok(NB.isBookable(f, new Date('2026-12-22T11:00:00Z')), 'exactly 60 minutes before: still open');
+  assert.ok(!NB.isBookable(f, new Date('2026-12-22T11:00:01Z')), 'just under 60 minutes before: closed');
+  assert.ok(!NB.isBookable(f, new Date('2026-12-22T11:40:00Z')), '20 minutes before: closed');
+  assert.ok(!NB.isBookable(f, new Date('2026-12-22T15:00:00Z')), 'after departure: closed');
+});
+
+test('a search for today keeps only the flights still on sale', () => {
+  const list = NB.searchFlights('JFK', 'LHR', '2026-12-22');
+  const mid = new Date((list[1].dep.getTime() + list[2].dep.getTime()) / 2); // between the 2nd and 3rd departures
+  const open = list.filter((f) => NB.isBookable(f, mid));
+  assert.ok(open.length > 0 && open.length < list.length, 'some flights have left, some haven\'t');
+  assert.ok(open.every((f) => f.dep - mid >= 60 * 60000), 'every open flight leaves at least an hour later');
+  const night = new Date(list[list.length - 1].dep.getTime() + 3600000);
+  assert.equal(list.filter((f) => NB.isBookable(f, night)).length, 0, 'late at night nothing is left');
+});
+
+test('lowest open fare ignores flights that have closed', () => {
+  const fl = (dep, ...fares) => ({ dep: new Date(dep), fares: Object.fromEntries(fares.map((v, i) => ['JWY'[i], v])) });
+  const list = [fl('2026-12-22T08:00:00Z', 900, 199), fl('2026-12-22T15:00:00Z', 1200, 349), fl('2026-12-22T19:00:00Z', 1100, 299)];
+  assert.equal(NB.lowestOpenFare(list, new Date('2026-12-22T06:00:00Z')), 199, 'all open: the cheapest of all');
+  assert.equal(NB.lowestOpenFare(list, new Date('2026-12-22T09:00:00Z')), 299, 'the $199 flight has left');
+  assert.equal(NB.lowestOpenFare(list, new Date('2026-12-22T18:30:00Z')), null, 'none left');
+  assert.equal(NB.lowestOpenFare([], new Date('2026-12-22T06:00:00Z')), null, 'no flights at all');
+});
+
 /* ---------- seat maps ---------- */
 test('seat maps have every seat exactly once, with windows on the walls', () => {
   Object.values(NB.aircraft).forEach((ac) => {

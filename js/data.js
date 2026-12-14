@@ -306,6 +306,18 @@
       };
     });
   };
+  /* ---------- can it still be booked? ----------
+     Online booking closes this many minutes before departure. Search results are
+     generated for the whole day, so a search for today also returns flights that
+     have already left; these helpers decide which ones are still on sale. */
+  NB.bookingCutoffMin = 60;
+  /** True if flight f can still be booked at `now` (a Date; defaults to the current time). */
+  NB.isBookable = (f, now = new Date()) => f.dep.getTime() - now.getTime() >= NB.bookingCutoffMin * 60000;
+  /** Lowest fare across the flights that can still be booked at `now`, or null if none can. */
+  NB.lowestOpenFare = (flights, now = new Date()) => {
+    const open = flights.filter((f) => NB.isBookable(f, now));
+    return open.length ? Math.min(...open.map((f) => Math.min(...Object.values(f.fares)))) : null;
+  };
   function dayDiff(d1, tz1, d2, tz2) {
     const a = new Date(NB.fmtDay(d1, tz1)), b = new Date(NB.fmtDay(d2, tz2));
     return Math.round((b - a) / 86400000);
