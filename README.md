@@ -24,14 +24,14 @@ The live site is served by GitHub Pages straight from the `main` branch: **Setti
 
 ## Tests
 
-Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving, the sun's position, flight search, seat maps, boarding groups, checked-bag fees, the price breakdown and CO₂ estimates. It also checks the calendar file (`js/ics.js`): line folding, escaping and the event's times. Nothing needs installing.
+Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving, the sun's position, flight search, the booking cut-off, seat maps, boarding groups, checked-bag fees, the price breakdown and CO₂ estimates. It also checks the calendar file (`js/ics.js`): line folding, escaping and the event's times. Nothing needs installing.
 
 ## The booking flow
 
 | Step | What happens |
 | --- | --- |
 | **Search** | Pick from 15 airports or a popular route. |
-| **Flights** | A dotted globe draws the great-circle route. You also get distance, block time, heading, cruise level, ground speed, time difference and a climb/cruise/descent profile. Each flight lists its aircraft type. The address bar keeps the route and date, so a link like `?from=JFK&to=LHR&date=2026-12-22` opens straight onto those flights, and the share button copies it. |
+| **Flights** | A dotted globe draws the great-circle route. You also get distance, block time, heading, cruise level, ground speed, time difference and a climb/cruise/descent profile. Each flight lists its aircraft type. Booking closes 60 minutes before departure, so on today's date flights that have left (or are about to) are greyed out. The address bar keeps the route and date, so a link like `?from=JFK&to=LHR&date=2026-12-22` opens straight onto those flights, and the share button copies it. |
 | **Aircraft** | The camera pitches down and plunges through the clouds, then reveals your aircraft from above with blueprint callouts for wingspan, length and engines. |
 | **Seat** | A scan line sweeps nose to tail and the roof turns to x-ray, showing the real cabin layout: exits, galleys, windows, and seat pricing on hover. |
 | **Details & Pay** | Passenger name, meal and bags, then a full price breakdown. |

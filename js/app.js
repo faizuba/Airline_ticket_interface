@@ -187,18 +187,33 @@
   function fareCalendar() {
     const t0 = localToday();
     const days = [-3, -2, -1, 0, 1, 2, 3].map((n) => addDays(S.date, n));
-    const fares = days.map((d) => (d < t0 ? null : Math.min(...NB.searchFlights(S.from.code, S.to.code, d).map(minFare))));
+    const now = new Date();
+    const fares = days.map((d) => (d < t0 ? null : NB.lowestOpenFare(NB.searchFlights(S.from.code, S.to.code, d), now)));
     const best = Math.min(...fares.filter((f) => f != null));
     return days.map((d, i) => `<button class="day ${d === S.date ? 'on' : ''} ${fares[i] === best ? 'best' : ''}" data-day="${d}" ${fares[i] == null ? 'disabled' : ''} aria-pressed="${d === S.date}" aria-label="${dayFmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}${fares[i] == null ? '' : ', from ' + NB.money(fares[i])}">
         <span>${dayFmt(d, { weekday: 'short' })}</span><b>${dayFmt(d, { day: 'numeric' })}</b><em>${fares[i] == null ? '—' : NB.money(fares[i])}</em></button>`).join('');
   }
+  /** Flights on the chosen day that can still be booked right now. */
+  const openFlights = (now = new Date()) => S.flights.filter((f) => NB.isBookable(f, now));
   function flightCards() {
-    const cheapest = Math.min(...S.flights.map(minFare));
-    const fastest = Math.min(...S.flights.map((f) => f.blockMin));
+    // badges compare only the flights you can still book; closed ones stay listed, greyed out
+    const now = new Date();
+    const open = openFlights(now);
+    const cheapest = Math.min(...open.map(minFare));
+    const fastest = Math.min(...open.map((f) => f.blockMin));
     const co2s = S.flights.map((f) => NB.co2(f));
-    const leastCO2 = Math.min(...co2s), mostCO2 = Math.max(...co2s);
+    const openCO2s = open.map((f) => NB.co2(f));
+    const leastCO2 = Math.min(...openCO2s), mostCO2 = Math.max(...openCO2s);
     return S.flights.map((f, i) => ({ f, i })).sort((a, b) => SORTS[S.sort].fn(a.f, b.f)).map(({ f, i }, k) => {
       const min = minFare(f);
+      if (!NB.isBookable(f, now)) {
+        const gone = f.dep <= now ? 'Departed' : 'Booking closed';
+        return `<button class="flight closed" data-i="${i}" style="animation-delay:${k * 70}ms" disabled aria-label="${f.number} at ${NB.fmtTime(f.dep, f.from.tz)}: ${gone.toLowerCase()}">
+          <div class="ft-times"><b>${NB.fmtTime(f.dep, f.from.tz)}</b><span class="ft-line">${I.plane}</span><b>${NB.fmtTime(f.arr, f.to.tz)}${f.dayDiff ? `<sup>${f.dayDiff > 0 ? '+' : ''}${f.dayDiff}</sup>` : ''}</b></div>
+          <div class="ft-meta"><span>${f.from.code}</span><span>${NB.fmtDur(f.blockMin)} · Nonstop</span><span>${f.to.code}</span></div>
+          <div class="ft-foot"><span class="ac-tag">${f.aircraft.maker} ${f.aircraft.name}</span><span class="ft-num">${f.number}</span><span class="price closed-tag">${gone}</span></div>
+        </button>`;
+      }
       const greener = co2s[i] === leastCO2 && leastCO2 < mostCO2 * 0.95; // only flag a real difference
       const badges = (min === cheapest ? '<span class="badge">Cheapest</span>' : '') + (f.blockMin === fastest ? '<span class="badge fast">Fastest</span>' : '') + (greener ? '<span class="badge eco">Lowest CO₂</span>' : '');
       return `<button class="flight" data-i="${i}" style="animation-delay:${k * 70}ms">
@@ -231,12 +246,19 @@
       <div class="chips">${POPULAR.map(([a, b]) => `<button class="chip" data-route="${a}-${b}"><b>${a}</b> → <b>${b}</b></button>`).join('')}</div>
       <button class="btn primary block" id="searchBtn">Search flights ${I.plane.replace('<svg', '<svg style="transform:rotate(90deg)"')}</button>`,
 
-    flights: () => `
-      <div class="ph">${backBtn}<div style="flex:1"><h2>${S.from.code} → ${S.to.code}</h2><p>${NB.fmtDate(S.flights[0].dep, S.from.tz)} · ${S.flights.length} nonstop flights · ${Math.round(S.flights[0].dist).toLocaleString()} km</p></div><button class="back" id="shareBtn" aria-label="Share a link to this search" title="Share a link to this search">${I.share}</button></div>
+    flights: () => {
+      const nOpen = openFlights().length, n = S.flights.length;
+      const count = nOpen === n ? `${n} nonstop flights` : `${nOpen} of ${n} flights still on sale`;
+      const next = addDays(S.date, 1);
+      const none = nOpen ? '' : `<div class="note flights-note">${I.clock}<span>Every flight on ${NB.fmtDate(S.flights[0].dep, S.from.tz)} has left or closed for booking (it closes ${NB.bookingCutoffMin} minutes before departure). <button class="link-btn" data-day="${next}">See ${dayFmt(next, { weekday: 'short', day: 'numeric', month: 'short' })}</button></span></div>`;
+      return `
+      <div class="ph">${backBtn}<div style="flex:1"><h2>${S.from.code} → ${S.to.code}</h2><p>${NB.fmtDate(S.flights[0].dep, S.from.tz)} · ${count} · ${Math.round(S.flights[0].dist).toLocaleString()} km</p></div><button class="back" id="shareBtn" aria-label="Share a link to this search" title="Share a link to this search">${I.share}</button></div>
       <div class="fare-cal" id="fareCal" role="group" aria-label="Fares on nearby dates">${fareCalendar()}</div>
+      ${none}
       <div class="sortbar" id="sort" role="group" aria-label="Sort flights"><span>Sort</span>${Object.entries(SORTS).map(([k, v]) => `<button class="chip ${k === S.sort ? 'on' : ''}" data-sort="${k}" aria-pressed="${k === S.sort}">${v.label}</button>`).join('')}</div>
       <div class="flights" id="flightList">${flightCards()}</div>
-      <p class="fine">CO₂ figures are rough per-person estimates in Economy, based on distance and aircraft type.</p>`,
+      <p class="fine">CO₂ figures are rough per-person estimates in Economy, based on distance and aircraft type.</p>`;
+    },
 
     aircraft: () => {
       const f = S.flight, ac = f.aircraft;
@@ -591,6 +613,7 @@
 
   function chooseFlight(f) {
     if (busy) return;
+    if (!NB.isBookable(f)) { toast(`Booking for ${f.number} has just closed`); go('flights'); return; } // the list was open a while
     busy = true;
     S.flight = f;
     S.map = NB.buildSeatMap(f.aircraft, f);
@@ -612,6 +635,7 @@
 
   function pay() {
     if (busy) return;
+    if (!NB.isBookable(S.flight)) return toast(`Sorry, booking for ${S.flight.number} closed ${NB.bookingCutoffMin} minutes before departure. Go back to pick another flight.`);
     busy = true;
     const btn = $('#payBtn');
     btn.disabled = true;
