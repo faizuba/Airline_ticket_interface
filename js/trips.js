@@ -1,0 +1,66 @@
+/* ==========================================================
+   Nimbus Air — booked trips, remembered in this browser
+   Flights, seat maps and tickets are generated from seeds, so a
+   trip is saved as the few choices that lead to it and rebuilt
+   when it's opened.
+   Kept apart from app.js so tests/index.html can check it.
+   ========================================================== */
+(function () {
+  const NB = (window.NB = window.NB || {});
+  const KEY = 'nimbus.trips';
+
+  /** The ticket for a booking. The same flight, seat and last name always give the same one. */
+  NB.issueTicket = (flight, seat, lastName) => {
+    const rnd = NB.rng(NB.hash(flight.id + seat.id + lastName));
+    const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const pnr = Array.from({ length: 6 }, () => (rnd() < 0.3 ? String(Math.floor(rnd() * 10)) : L[Math.floor(rnd() * L.length)])).join('');
+    return { pnr, gate: 'ABCD'[Math.floor(rnd() * 4)] + (2 + Math.floor(rnd() * 46)), code: pnr + seat.id };
+  };
+
+  /** What gets saved for a booking. The email address is left out on purpose: the pass doesn't need it. */
+  const pack = ({ flight: f, seat, pax }) => ({
+    from: f.from.code, to: f.to.code, date: f.dateStr,
+    number: f.number, dep: f.dep.toISOString(),
+    seat: seat.id, first: pax.first, last: pax.last,
+  });
+
+  /** Rebuild the full booking from a saved record. Returns null if the record is damaged,
+      or if that flight no longer exists (a change to data.js can alter the schedule). */
+  function unpack(r) {
+    const known = (code) => Object.keys(NB.airports).includes(code);
+    if (!r || !known(r.from) || !known(r.to) || r.from === r.to) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || isNaN(new Date(r.date + 'T00:00:00Z'))) return null;
+    if (typeof r.first !== 'string' || typeof r.last !== 'string') return null;
+    const flight = NB.searchFlights(r.from, r.to, r.date).find((f) => f.number === r.number && f.dep.toISOString() === r.dep);
+    if (!flight) return null;
+    const map = NB.buildSeatMap(flight.aircraft, flight);
+    const seat = Object.values(map.seats).find((s) => s.id === r.seat);
+    if (!seat) return null;
+    return {
+      from: flight.from, to: flight.to, flight, map, seat,
+      cabin: seat.cabin, cabinName: seat.cabinName,
+      pax: { first: r.first, last: r.last, email: '' },
+      ticket: NB.issueTicket(flight, seat, r.last),
+    };
+  }
+
+  // Storage can be blocked or full. Then trips just aren't remembered.
+  function read() {
+    try {
+      const list = JSON.parse(localStorage.getItem(KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (_) { return []; }
+  }
+  function write(trips) {
+    try { localStorage.setItem(KEY, JSON.stringify(trips.map(pack))); } catch (_) { /* not remembered */ }
+  }
+
+  /** Trips that haven't landed yet, soonest first. */
+  const list = (now = new Date()) => read().map(unpack).filter((t) => t && t.flight.arr > now).sort((a, b) => a.flight.dep - b.flight.dep);
+  const without = (trips, pnr) => trips.filter((t) => t.ticket.pnr !== pnr);
+  /** Remember a booking. Landed and unreadable trips are cleared out at the same time. */
+  const add = (booking, now) => write([...without(list(now), booking.ticket.pnr), booking]);
+  const remove = (pnr, now) => write(without(list(now), pnr));
+
+  NB.trips = { KEY, pack, unpack, list, add, remove };
+})();
