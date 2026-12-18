@@ -173,6 +173,19 @@
       }).join('')}</div>`;
   }
 
+  /* ---------- booked trips (js/trips.js) ---------- */
+  function tripRows() {
+    const trips = NB.trips.list();
+    if (!trips.length) return '';
+    return `<p class="section-label">Your trips</p>
+      <div class="trips">${trips.map(({ flight: f, seat, ticket }) => `
+        <div class="trip">
+          <button class="trip-open" data-trip="${ticket.pnr}" aria-label="Open the boarding pass for ${f.from.city} to ${f.to.city}, ${NB.fmtDate(f.dep, f.from.tz)}">
+            <b>${f.from.code} → ${f.to.code}</b><span>${NB.fmtDate(f.dep, f.from.tz)}, ${NB.fmtTime(f.dep, f.from.tz)} · seat ${seat.id}</span></button>
+          <button class="trip-remove" data-trip-remove="${ticket.pnr}" aria-label="Remove the ${f.from.city} to ${f.to.city} trip from this list" title="Remove from this list">×</button>
+        </div>`).join('')}</div>`;
+  }
+
   /* ---------- flight list ---------- */
   const minFare = (f) => Math.min(...Object.values(f.fares));
   const SORTS = {
@@ -241,6 +254,7 @@
         <label class="field"><span>Depart</span><input type="date" id="date" value="${S.date}" min="${localToday()}"></label>
         <label class="field"><span>Travellers</span><input value="1 Adult" readonly></label>
       </div>
+      ${tripRows()}
       ${recentChips()}
       <p class="section-label">Popular routes</p>
       <div class="chips">${POPULAR.map(([a, b]) => `<button class="chip" data-route="${a}-${b}"><b>${a}</b> → <b>${b}</b></button>`).join('')}</div>
@@ -490,6 +504,8 @@
         if (b.dataset.date) { S.date = b.dataset.date; $('#date').value = S.date; }
         search();
       }));
+      $$('[data-trip]').forEach((b) => b.addEventListener('click', () => openTrip(b.dataset.trip)));
+      $$('[data-trip-remove]').forEach((b) => b.addEventListener('click', () => { NB.trips.remove(b.dataset.tripRemove); go('search'); }));
       const clear = $('#clearRecent');
       if (clear) clear.addEventListener('click', () => { clearRecent(); go('search'); });
       $('#searchBtn').addEventListener('click', search);
@@ -641,18 +657,33 @@
     btn.disabled = true;
     btn.innerHTML = '<span class="spin"></span> Issuing your boarding pass…';
     setTimeout(() => {
-      const rnd = NB.rng(NB.hash(S.flight.id + S.seat.id + S.pax.last));
-      const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-      const pnr = Array.from({ length: 6 }, () => (rnd() < 0.3 ? String(Math.floor(rnd() * 10)) : L[Math.floor(rnd() * L.length)])).join('');
-      S.ticket = { pnr, gate: 'ABCD'[Math.floor(rnd() * 4)] + (2 + Math.floor(rnd() * 46)), code: pnr + S.seat.id };
-      go('board');
-      preparePrint(); // so the browser's own Print command also gets the pass
-      startCountdown();
+      S.ticket = NB.issueTicket(S.flight, S.seat, S.pax.last);
+      const pnr = S.ticket.pnr;
+      NB.trips.add(S);
       NB.Plane.setMode('depart');
-      NB.Sky.rise(true, () => NB.Plane.setMode('hidden')).then(() => { busy = false; });
-      setTimeout(() => NB.Pass.setFull(true), 500);
+      showPass();
       setTimeout(() => toast(`Booking confirmed · reference <b style="font-family:var(--mono);color:var(--accent)">${pnr}</b>`), 1600);
     }, 1400);
+  }
+
+  /** The final step: climb into the night sky and bring the issued pass (S.ticket) to the centre. */
+  function showPass() {
+    busy = true;
+    setLink(false); // a refresh now opens the search page, where the trip is listed
+    go('board');
+    preparePrint(); // so the browser's own Print command also gets the pass
+    startCountdown();
+    NB.Sky.rise(true, () => NB.Plane.setMode('hidden')).then(() => { busy = false; });
+    setTimeout(() => NB.Pass.setFull(true), 500);
+  }
+
+  /** Reopen the boarding pass of a trip listed on the search page. */
+  function openTrip(pnr) {
+    if (busy) return;
+    const trip = NB.trips.list().find((t) => t.ticket.pnr === pnr);
+    if (!trip) { go('search'); return; } // it landed, or was removed in another tab, while the list was open
+    Object.assign(S, trip);
+    showPass();
   }
 
   /* ---------- departure countdown ---------- */
