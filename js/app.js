@@ -690,7 +690,7 @@
   let countdownTimer = null;
   function startCountdown() {
     const el = $('#countdown'), f = S.flight, ticket = S.ticket;
-    const board = new Date(f.dep.getTime() - 40 * 60000);
+    const board = NB.boardingTime(f);
     const sub = `until ${f.number} departs · boarding ${NB.fmtTime(board, f.from.tz)} at gate ${ticket.gate}`;
     const tick = () => {
       const s = Math.max(0, Math.floor((f.dep - Date.now()) / 1000));
@@ -742,7 +742,7 @@
     document.body.classList.toggle('can-print', !!S.ticket);
     if (!S.ticket) { sheet.innerHTML = ''; return Promise.resolve(); }
     const f = S.flight, A = f.from, B = f.to;
-    const board = new Date(f.dep.getTime() - 40 * 60000);
+    const board = NB.boardingTime(f);
     sheet.innerHTML = `
       <img alt="Boarding pass for ${f.number}, seat ${S.seat.id}">
       <p>Booking reference <b>${S.ticket.pnr}</b> · ${esc(S.pax.first)} ${esc(S.pax.last)}</p>

@@ -339,6 +339,10 @@
     const open = flights.filter((f) => NB.isBookable(f, now));
     return open.length ? Math.min(...open.map((f) => Math.min(...Object.values(f.fares)))) : null;
   };
+  /** Boarding starts this many minutes before departure (shown on the pass, the printout and the calendar event). */
+  NB.boardingMin = 40;
+  /** When boarding starts for flight f. */
+  NB.boardingTime = (f) => new Date(f.dep.getTime() - NB.boardingMin * 60000);
   function dayDiff(d1, tz1, d2, tz2) {
     const a = new Date(NB.fmtDay(d1, tz1)), b = new Date(NB.fmtDay(d2, tz2));
     return Math.round((b - a) / 86400000);
