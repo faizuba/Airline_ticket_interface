@@ -292,7 +292,7 @@
     seat: () => `
       <div class="ph">${backBtn}<div style="flex:1"><h2>Choose your seat</h2><p id="seatSub">${S.cabinName} · tap any open seat on the aircraft</p></div></div>
       <div class="chips" id="jump" style="margin-bottom:14px">${S.map.cabins.map((c) => `<button class="chip ${c.id === S.cabin ? 'on' : ''}" data-jump="${c.id}">${c.name}</button>`).join('')}</div>
-      <div class="sortbar wrap" id="filters" role="group" aria-label="Show only these seats"><span>Show</span>${Object.entries(FILTERS).map(([k, v]) => `<button class="chip" data-filter="${k}" aria-pressed="false">${v.label}</button>`).join('')}</div>
+      <div class="sortbar wrap" id="filters" role="group" aria-label="Show only these seats"><span>Show</span>${shownFilters().map(([k, v]) => `<button class="chip" data-filter="${k}" aria-pressed="false">${v.label}</button>`).join('')}</div>
       <p class="filter-count" id="filterCount" aria-live="polite"></p>
       ${sunNote()}
       <div id="seatCard" aria-live="polite"></div>
@@ -385,7 +385,7 @@
     const cab = S.map.cabins.find((c) => c.id === s.cabin);
     if (s.row - cab.first < 3) f.push(['Front of cabin', 1]);
     if (s.y > ac.length * 0.68) f.push(['Quieter rear cabin', 0]);
-    if (s.type === 'Window' && S.sun && S.sun.side) f.push([(s.x < 0) === (S.sun.side === 'left') ? 'Sunny side' : 'Shady side', 0]);
+    if (s.type === 'Window' && S.sun && S.sun.side) f.push([onSunnySide(s) ? 'Sunny side' : 'Shady side', 0]);
     return f;
   }
   function renderSeatCard() {
@@ -421,6 +421,8 @@
     }
     syncPass();
   }
+  /** True if seat s is on the side of the aircraft that gets the sun (only call when S.sun.side is set). */
+  const onSunnySide = (s) => (s.x < 0) === (S.sun.side === 'left');
   /** Window letters for the left and right walls of the chosen cabin. */
   function sideLetters() {
     const row = S.map.rows.find((r) => r.cabin === S.cabin) || S.map.rows[0];
@@ -441,7 +443,10 @@
     aisle: { label: 'Aisle', noun: ['aisle seat', 'aisle seats'], test: (s) => s.type === 'Aisle' },
     legroom: { label: 'Extra legroom', noun: ['extra-legroom seat', 'extra-legroom seats'], test: (s) => s.extra || s.cabin === 'J' },
     free: { label: 'No seat fee', noun: ['free seat', 'free seats'], test: (s) => !s.price },
+    // offered only when one side of the aircraft gets most of the sun (see sunNote)
+    shade: { label: 'Shady window', noun: ['shady window seat', 'shady window seats'], test: (s) => s.type === 'Window' && !onSunnySide(s), when: () => !!(S.sun && S.sun.side) },
   };
+  const shownFilters = () => Object.entries(FILTERS).filter(([, v]) => !v.when || v.when());
   const openSeats = (test) => S.map.rows.filter((r) => r.cabin === S.cabin).flatMap((r) => r.seats).filter((s) => !s.taken && (!test || test(s)));
   function applyFilter() {
     const f = S.seatFilter && FILTERS[S.seatFilter];
