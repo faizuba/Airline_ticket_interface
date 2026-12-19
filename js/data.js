@@ -100,11 +100,29 @@
   };
 
   /* ---------- time zones ---------- */
+  /** Building an Intl.DateTimeFormat is slow (it loads time-zone and locale data), and a
+      search or a page of flight cards formats hundreds of times. So each kind of format
+      below is built once per time zone and reused. */
+  const FORMATS = {
+    parts: ['en-US', { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }],
+    time: ['en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }],
+    date: ['en-GB', { weekday: 'short', day: '2-digit', month: 'short' }],
+    day: ['en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }],
+    shortDate: ['en-GB', { day: '2-digit', month: 'short' }],
+  };
+  const formatters = new Map();
+  const formatter = (kind, tz) => {
+    const key = `${kind} ${tz}`;
+    let f = formatters.get(key);
+    if (!f) {
+      const [locale, opts] = FORMATS[kind];
+      f = new Intl.DateTimeFormat(locale, { timeZone: tz, ...opts });
+      formatters.set(key, f);
+    }
+    return f;
+  };
   NB.tzOffsetMin = (tz, date) => {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
-    }).formatToParts(date);
+    const parts = formatter('parts', tz).formatToParts(date);
     const m = {};
     parts.forEach((p) => (m[p.type] = p.value));
     const asUTC = Date.UTC(+m.year, +m.month - 1, +m.day, +m.hour % 24, +m.minute, +m.second);
@@ -124,10 +142,10 @@
   NB.timeShift = (f) => (NB.tzOffsetMin(f.to.tz, f.arr) - NB.tzOffsetMin(f.from.tz, f.arr)) / 60;
   /** The same change as your body feels it: never more than 12 hours either way. */
   NB.bodyShift = (h) => ((((h % 24) + 36) % 24) - 12) || 0;
-  NB.fmtTime = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
-  NB.fmtDate = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short' }).format(date);
-  NB.fmtDay = (date, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
-  NB.fmtShortDate = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short' }).format(date).toUpperCase();
+  NB.fmtTime = (date, tz) => formatter('time', tz).format(date);
+  NB.fmtDate = (date, tz) => formatter('date', tz).format(date);
+  NB.fmtDay = (date, tz) => formatter('day', tz).format(date);
+  NB.fmtShortDate = (date, tz) => formatter('shortDate', tz).format(date).toUpperCase();
 
   /* ---------- airports ---------- */
   const ap = (code, city, name, lat, lon, tz) => ({ code, city, name, lat, lon, tz });
