@@ -51,6 +51,19 @@ test('local wall-clock times become the right instant', () => {
   assert.equal(NB.zonedDate('2026-12-22', 8, 10, 'Asia/Tokyo').toISOString(), '2026-12-21T23:10:00.000Z');
 });
 
+test('local times are right on the days the clocks change', () => {
+  // US clocks go forward at 02:00 on 8 March 2026; Sydney's go back at 03:00 on 5 April and forward at 02:00 on 4 October.
+  assert.equal(NB.zonedDate('2026-03-08', 6, 40, 'America/New_York').toISOString(), '2026-03-08T10:40:00.000Z', 'New York, morning after the change');
+  assert.equal(NB.zonedDate('2026-03-08', 9, 15, 'America/Los_Angeles').toISOString(), '2026-03-08T16:15:00.000Z', 'Los Angeles, morning after the change');
+  assert.equal(NB.zonedDate('2026-04-05', 1, 30, 'Australia/Sydney').toISOString(), '2026-04-04T14:30:00.000Z', 'Sydney, before the clocks go back');
+  assert.equal(NB.zonedDate('2026-10-04', 1, 30, 'Australia/Sydney').toISOString(), '2026-10-03T15:30:00.000Z', 'Sydney, before the clocks go forward');
+  ['America/New_York', 'America/Los_Angeles', 'America/Chicago'].forEach((tz) => {
+    for (let h = 3; h < 24; h++) assert.equal(NB.fmtTime(NB.zonedDate('2026-03-08', h, 40, tz), tz), `${String(h).padStart(2, '0')}:40`, `${tz} ${h}:40`);
+  });
+  const deps = NB.searchFlights('JFK', 'LHR', '2026-03-08').map((f) => NB.fmtTime(f.dep, 'America/New_York'));
+  assert.ok(deps[0] < '07:00', `the first JFK departure keeps its 06:40-06:50 slot, got ${deps[0]}`);
+});
+
 test('times and durations are formatted for display', () => {
   const d = new Date('2026-12-22T11:40:00Z');
   assert.equal(NB.fmtTime(d, 'America/New_York'), '06:40');

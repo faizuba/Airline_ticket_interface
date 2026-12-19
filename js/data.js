@@ -114,8 +114,11 @@
   NB.zonedDate = (dateStr, hh, mm, tz) => {
     const [y, mo, d] = dateStr.split('-').map(Number);
     const guess = Date.UTC(y, mo - 1, d, hh, mm);
-    const off = NB.tzOffsetMin(tz, new Date(guess));
-    return new Date(guess - off * 60000);
+    // The offset is read at `guess`, which is hours away from the real instant. If the
+    // clocks change in between (06:40 in New York on the day daylight saving starts),
+    // that offset is wrong, so read it again at the first answer and use that one.
+    const first = guess - NB.tzOffsetMin(tz, new Date(guess)) * 60000;
+    return new Date(guess - NB.tzOffsetMin(tz, new Date(first)) * 60000);
   };
   /** Hours the destination clock is ahead of the origin clock when you land (negative = behind). */
   NB.timeShift = (f) => (NB.tzOffsetMin(f.to.tz, f.arr) - NB.tzOffsetMin(f.from.tz, f.arr)) / 60;
