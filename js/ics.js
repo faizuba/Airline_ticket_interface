@@ -32,7 +32,7 @@
       with a reminder 3 hours before departure. `now` stamps when it was made. */
   function flightEvent(booking, now = new Date()) {
     const f = booking.flight, t = booking.ticket, A = f.from, B = f.to;
-    const board = new Date(f.dep.getTime() - 40 * 60000);
+    const board = NB.boardingTime(f);
     const desc = [
       `Seat ${booking.seat.id} · ${booking.cabinName}`,
       `Boarding ${NB.fmtTime(board, A.tz)} at gate ${t.gate} (local time)`,

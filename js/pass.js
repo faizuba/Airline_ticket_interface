@@ -78,7 +78,7 @@
     set('group', s.seat && NB.boardingGroup(s.seat));
     set('name', s.pax && s.pax.last ? `${s.pax.last.toUpperCase()}/${s.pax.first.toUpperCase()}` : null);
     set('gate', s.ticket && s.ticket.gate);
-    set('board', s.ticket && NB.fmtTime(new Date(f.dep.getTime() - 40 * 60000), f.from.tz));
+    set('board', s.ticket && NB.fmtTime(NB.boardingTime(f), f.from.tz));
     set('pct', progress > 0 ? Math.round(progress * 100) + '%' : null);
     root.classList.toggle('ghost', !s.from);
     root.querySelector('.pass-progress i').style.width = progress * 100 + '%';

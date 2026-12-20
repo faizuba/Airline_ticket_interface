@@ -37,6 +37,16 @@ test('great-circle points run from one airport to the other', () => {
   assert.ok(Math.max(...pts.map((p) => p.lat)) > 45, 'the route curves north over the Pacific');
 });
 
+test('compass points round to the nearest of the eight', () => {
+  const at = (deg) => NB.compass(deg);
+  assert.equal([0, 45, 90, 135, 180, 225, 270, 315].map(at).join(' '), 'N NE E SE S SW W NW');
+  assert.equal(at(22), 'N', '22° is still nearer north');
+  assert.equal(at(23), 'NE', '23° is nearer north-east');
+  assert.equal(at(337), 'NW');
+  assert.equal(at(338), 'N', 'wraps round past 337.5°');
+  assert.equal(at(359.9), 'N');
+});
+
 /* ---------- time zones ---------- */
 test('time-zone offsets follow daylight saving', () => {
   assert.equal(NB.tzOffsetMin('Europe/London', new Date('2026-01-15T12:00:00Z')), 0);
@@ -49,6 +59,19 @@ test('local wall-clock times become the right instant', () => {
   assert.equal(NB.zonedDate('2026-12-22', 6, 40, 'America/New_York').toISOString(), '2026-12-22T11:40:00.000Z');
   assert.equal(NB.zonedDate('2026-07-01', 9, 0, 'America/New_York').toISOString(), '2026-07-01T13:00:00.000Z');
   assert.equal(NB.zonedDate('2026-12-22', 8, 10, 'Asia/Tokyo').toISOString(), '2026-12-21T23:10:00.000Z');
+});
+
+test('local times are right on the days the clocks change', () => {
+  // US clocks go forward at 02:00 on 8 March 2026; Sydney's go back at 03:00 on 5 April and forward at 02:00 on 4 October.
+  assert.equal(NB.zonedDate('2026-03-08', 6, 40, 'America/New_York').toISOString(), '2026-03-08T10:40:00.000Z', 'New York, morning after the change');
+  assert.equal(NB.zonedDate('2026-03-08', 9, 15, 'America/Los_Angeles').toISOString(), '2026-03-08T16:15:00.000Z', 'Los Angeles, morning after the change');
+  assert.equal(NB.zonedDate('2026-04-05', 1, 30, 'Australia/Sydney').toISOString(), '2026-04-04T14:30:00.000Z', 'Sydney, before the clocks go back');
+  assert.equal(NB.zonedDate('2026-10-04', 1, 30, 'Australia/Sydney').toISOString(), '2026-10-03T15:30:00.000Z', 'Sydney, before the clocks go forward');
+  ['America/New_York', 'America/Los_Angeles', 'America/Chicago'].forEach((tz) => {
+    for (let h = 3; h < 24; h++) assert.equal(NB.fmtTime(NB.zonedDate('2026-03-08', h, 40, tz), tz), `${String(h).padStart(2, '0')}:40`, `${tz} ${h}:40`);
+  });
+  const deps = NB.searchFlights('JFK', 'LHR', '2026-03-08').map((f) => NB.fmtTime(f.dep, 'America/New_York'));
+  assert.ok(deps[0] < '07:00', `the first JFK departure keeps its 06:40-06:50 slot, got ${deps[0]}`);
 });
 
 test('times and durations are formatted for display', () => {
@@ -117,6 +140,23 @@ test('short routes get narrow-bodies and long-haul gets wide-bodies', () => {
   assert.ok(NB.searchFlights('DXB', 'SYD', '2026-12-22').every((f) => f.aircraft.body === 'wide'));
 });
 
+test('arrival day: +1 when you land on a later local date, across the date line too', () => {
+  const day = (f) => NB.fmtDay(f.arr, f.to.tz);
+  const jfk = NB.searchFlights('JFK', 'LHR', '2026-12-22');
+  jfk.forEach((f) => assert.equal(f.dayDiff, day(f) === '2026-12-23' ? 1 : 0, `JFK-LHR ${f.number} lands ${day(f)}`));
+  assert.ok(jfk.some((f) => f.dayDiff === 0) && jfk.some((f) => f.dayDiff === 1), 'morning flights land the same day, later ones the next');
+  assert.ok(NB.searchFlights('SFO', 'HND', '2026-12-22').every((f) => f.dayDiff === 1), 'westward over the Pacific: Tokyo is a day ahead');
+  assert.ok(NB.searchFlights('HND', 'SFO', '2026-12-22').every((f) => f.dayDiff === 0), 'eastward over the date line: you land on the date you left');
+  assert.ok(NB.searchFlights('LHR', 'JFK', '2026-12-22').every((f) => f.dayDiff === 0), 'westward over the Atlantic: same day');
+});
+
+test('boarding starts 40 minutes before departure', () => {
+  const f = { dep: new Date('2026-12-22T11:40:00Z') };
+  assert.equal(NB.boardingMin, 40);
+  assert.equal(NB.boardingTime(f).toISOString(), '2026-12-22T11:00:00.000Z');
+  assert.equal(f.dep.toISOString(), '2026-12-22T11:40:00.000Z', 'the flight itself is left alone');
+});
+
 /* ---------- booking cut-off ---------- */
 test('booking closes 60 minutes before departure', () => {
   const f = { dep: new Date('2026-12-22T12:00:00Z') };
@@ -162,6 +202,32 @@ test('seat maps have every seat exactly once, with windows on the walls', () => 
     assert.ok(seats.every((s) => Math.abs(s.x) < ac.fusW / 2), `${ac.id}: every seat fits inside the fuselage`);
   });
   assert.ok(!NB.buildSeatMap(NB.aircraft.A21N, { id: 'TEST' }).rows.some((r) => r.num === 13), 'A321neo has no row 13');
+});
+
+test('seat counts per aircraft, and layouts as in the README\'s aircraft table', () => {
+  const table = { A220: [127, '2-2 2-3'], A21N: [190, '2-2 3-3'], B789: [290, '1-2-1 2-3-2 3-3-3'], A359: [314, '1-2-1 2-4-2 3-3-3'], B77W: [378, '1-2-1 3-4-3'] };
+  assert.equal(Object.keys(NB.aircraft).join(), Object.keys(table).join(), 'every aircraft is in the table');
+  Object.entries(table).forEach(([id, [seats, layouts]]) => {
+    assert.equal(NB.seatCount(NB.aircraft[id]), seats, `${id}: seats`);
+    assert.equal(NB.aircraft[id].cabins.map(NB.cfgString).join(' '), layouts, `${id}: layouts`);
+  });
+});
+
+test('seat prices: extra legroom $59, the next rows $29, window and aisle $15, middle free', () => {
+  const rows = Object.fromEntries(NB.buildSeatMap(NB.aircraft.A21N, { id: 'TEST' }).rows.map((r) => [r.num, r.seats]));
+  const prices = (n) => rows[n].map((s) => s.price).join(' ');
+  assert.equal(prices(1), '0 0 0 0', 'business seats have no seat fee');
+  assert.ok(rows[1].every((s) => s.tier === 'Suite'), 'business seats are suites');
+  assert.equal(prices(7), '59 59 59 59 59 59', 'first economy row: extra legroom, middle seats too');
+  assert.equal(prices(8), '29 29 29 29 29 29', 'the rows just behind it are preferred');
+  assert.equal(prices(11), '29 29 29 29 29 29', 'up to 4 rows behind the first');
+  assert.equal(prices(12), '59 59 59 59 59 59', 'exit row');
+  assert.ok(rows[12].every((s) => s.extra && s.exitRow && s.tier === 'Extra legroom'), 'exit row seats are marked extra legroom');
+  assert.equal(prices(14), '15 0 15 15 0 15', 'A, C, D and F (window and aisle) are $15; B and E (middle) are free');
+  assert.equal(prices(36), '15 0 15 15 0 15', 'the last row');
+  const w = Object.values(NB.buildSeatMap(NB.aircraft.B789, { id: 'TEST' }).seats).filter((s) => s.cabin === 'W');
+  assert.ok(w.every((s) => s.price === 0 && s.tier === 'Premium'), 'premium economy seats have no seat fee');
+  assert.ok(w.filter((s) => s.extra).every((s) => s.row === 20), 'only its first row is marked extra legroom');
 });
 
 test('boarding groups go front cabins first', () => {

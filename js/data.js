@@ -100,11 +100,29 @@
   };
 
   /* ---------- time zones ---------- */
+  /** Building an Intl.DateTimeFormat is slow (it loads time-zone and locale data), and a
+      search or a page of flight cards formats hundreds of times. So each kind of format
+      below is built once per time zone and reused. */
+  const FORMATS = {
+    parts: ['en-US', { hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }],
+    time: ['en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }],
+    date: ['en-GB', { weekday: 'short', day: '2-digit', month: 'short' }],
+    day: ['en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }],
+    shortDate: ['en-GB', { day: '2-digit', month: 'short' }],
+  };
+  const formatters = new Map();
+  const formatter = (kind, tz) => {
+    const key = `${kind} ${tz}`;
+    let f = formatters.get(key);
+    if (!f) {
+      const [locale, opts] = FORMATS[kind];
+      f = new Intl.DateTimeFormat(locale, { timeZone: tz, ...opts });
+      formatters.set(key, f);
+    }
+    return f;
+  };
   NB.tzOffsetMin = (tz, date) => {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
-    }).formatToParts(date);
+    const parts = formatter('parts', tz).formatToParts(date);
     const m = {};
     parts.forEach((p) => (m[p.type] = p.value));
     const asUTC = Date.UTC(+m.year, +m.month - 1, +m.day, +m.hour % 24, +m.minute, +m.second);
@@ -114,17 +132,20 @@
   NB.zonedDate = (dateStr, hh, mm, tz) => {
     const [y, mo, d] = dateStr.split('-').map(Number);
     const guess = Date.UTC(y, mo - 1, d, hh, mm);
-    const off = NB.tzOffsetMin(tz, new Date(guess));
-    return new Date(guess - off * 60000);
+    // The offset is read at `guess`, which is hours away from the real instant. If the
+    // clocks change in between (06:40 in New York on the day daylight saving starts),
+    // that offset is wrong, so read it again at the first answer and use that one.
+    const first = guess - NB.tzOffsetMin(tz, new Date(guess)) * 60000;
+    return new Date(guess - NB.tzOffsetMin(tz, new Date(first)) * 60000);
   };
   /** Hours the destination clock is ahead of the origin clock when you land (negative = behind). */
   NB.timeShift = (f) => (NB.tzOffsetMin(f.to.tz, f.arr) - NB.tzOffsetMin(f.from.tz, f.arr)) / 60;
   /** The same change as your body feels it: never more than 12 hours either way. */
   NB.bodyShift = (h) => ((((h % 24) + 36) % 24) - 12) || 0;
-  NB.fmtTime = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
-  NB.fmtDate = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short' }).format(date);
-  NB.fmtDay = (date, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
-  NB.fmtShortDate = (date, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short' }).format(date).toUpperCase();
+  NB.fmtTime = (date, tz) => formatter('time', tz).format(date);
+  NB.fmtDate = (date, tz) => formatter('date', tz).format(date);
+  NB.fmtDay = (date, tz) => formatter('day', tz).format(date);
+  NB.fmtShortDate = (date, tz) => formatter('shortDate', tz).format(date).toUpperCase();
 
   /* ---------- airports ---------- */
   const ap = (code, city, name, lat, lon, tz) => ({ code, city, name, lat, lon, tz });
@@ -318,6 +339,10 @@
     const open = flights.filter((f) => NB.isBookable(f, now));
     return open.length ? Math.min(...open.map((f) => Math.min(...Object.values(f.fares)))) : null;
   };
+  /** Boarding starts this many minutes before departure (shown on the pass, the printout and the calendar event). */
+  NB.boardingMin = 40;
+  /** When boarding starts for flight f. */
+  NB.boardingTime = (f) => new Date(f.dep.getTime() - NB.boardingMin * 60000);
   function dayDiff(d1, tz1, d2, tz2) {
     const a = new Date(NB.fmtDay(d1, tz1)), b = new Date(NB.fmtDay(d2, tz2));
     return Math.round((b - a) / 86400000);
