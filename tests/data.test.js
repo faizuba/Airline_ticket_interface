@@ -55,6 +55,14 @@ test('time-zone offsets follow daylight saving', () => {
   assert.equal(NB.tzOffsetMin('Asia/Kolkata', new Date('2026-01-15T12:00:00Z')), 330);
 });
 
+test('isDay accepts real calendar days only', () => {
+  ['2026-12-22', '2028-02-29', '2026-04-30', '2026-12-31', '2027-01-01'].forEach((d) => assert.ok(NB.isDay(d), d));
+  // JavaScript would quietly turn the first three into 1 March, 2 March and 1 May
+  ['2027-02-29', '2027-02-30', '2026-04-31', '2026-13-01', '2026-12-32', '2026-00-10', '2026-12-00',
+    '2026-1-05', '26-12-22', '2026-12-22T10:00', ' 2026-12-22', '', null, undefined, 20261222]
+    .forEach((d) => assert.ok(!NB.isDay(d), `rejects ${JSON.stringify(d)}`));
+});
+
 test('local wall-clock times become the right instant', () => {
   assert.equal(NB.zonedDate('2026-12-22', 6, 40, 'America/New_York').toISOString(), '2026-12-22T11:40:00.000Z');
   assert.equal(NB.zonedDate('2026-07-01', 9, 0, 'America/New_York').toISOString(), '2026-07-01T13:00:00.000Z');
