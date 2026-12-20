@@ -151,7 +151,7 @@
     try {
       const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
       if (!Array.isArray(list)) return [];
-      return list.filter((r) => r && NB.airports[r.from] && NB.airports[r.to] && r.from !== r.to && /^\d{4}-\d{2}-\d{2}$/.test(r.date)).slice(0, 3);
+      return list.filter((r) => r && NB.airports[r.from] && NB.airports[r.to] && r.from !== r.to && NB.isDay(r.date)).slice(0, 3);
     } catch (_) { return []; }
   }
   function saveRecent() {
@@ -611,7 +611,6 @@
   }
 
   /* ---------- shareable search links: ?from=JFK&to=LHR&date=2026-12-22 ---------- */
-  const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + 'T00:00:00Z'));
   /** Keep the address bar in step with the search, so it can be copied, bookmarked or shared. */
   function setLink(on) {
     try { history.replaceState(null, '', on ? `?from=${S.fromCode}&to=${S.toCode}&date=${S.date}` : location.pathname); } catch (_) { /* blocked in some sandboxes */ }
@@ -621,8 +620,9 @@
     const q = new URLSearchParams(location.search);
     const from = (q.get('from') || '').toUpperCase(), to = (q.get('to') || '').toUpperCase(), date = q.get('date') || '';
     if (!NB.airports[from] || !NB.airports[to] || from === to) return null;
-    const ok = isDay(date) && date >= localToday();
-    return { from, to, date: ok ? date : null, stale: !!date && !ok };
+    const real = NB.isDay(date), ok = real && date >= localToday();
+    // stale: a real day that has passed; impossible: something like 2027-02-30
+    return { from, to, date: ok ? date : null, stale: real && !ok, impossible: !!date && !real };
   }
   function shareSearch() {
     const url = location.href;
@@ -814,7 +814,9 @@
     S.toCode = linked.to;
     if (linked.date) S.date = linked.date;
     search();
-    if (linked.stale) setTimeout(() => toast(`That link's date has passed, so here are flights for ${dayFmt(S.date, { day: 'numeric', month: 'long' })}`), 600);
+    const shown = dayFmt(S.date, { day: 'numeric', month: 'long' });
+    if (linked.stale) setTimeout(() => toast(`That link's date has passed, so here are flights for ${shown}`), 600);
+    if (linked.impossible) setTimeout(() => toast(`That link's date isn't a real day, so here are flights for ${shown}`), 600);
   } else {
     // start from the last search, if this browser has one (and its date hasn't passed)
     const last = loadRecent()[0];

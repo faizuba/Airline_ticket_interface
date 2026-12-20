@@ -29,7 +29,7 @@
   function unpack(r) {
     const known = (code) => Object.keys(NB.airports).includes(code);
     if (!r || !known(r.from) || !known(r.to) || r.from === r.to) return null;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || isNaN(new Date(r.date + 'T00:00:00Z'))) return null;
+    if (!NB.isDay(r.date)) return null;
     if (typeof r.first !== 'string' || typeof r.last !== 'string') return null;
     const flight = NB.searchFlights(r.from, r.to, r.date).find((f) => f.number === r.number && f.dep.toISOString() === r.dep);
     if (!flight) return null;
