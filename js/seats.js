@@ -11,18 +11,29 @@
   const open = (map, cabin, test) =>
     map.rows.filter((r) => r.cabin === cabin).flatMap((r) => r.seats).filter((s) => !s.taken && (!test || test(s)));
 
+  /** True if seat s is on the side of the aircraft that faces the sun. `side` is 'left' or 'right'
+      (from NB.sunSide); seats with x < 0 are on the left. */
+  const sunny = (s, side) => (s.x < 0) === (side === 'left');
+
+  /** Extra points for a window away from the sun: about the same as 10 rows further back or a
+      $40 seat fee, so shade decides between similar seats but never buys a much worse one. */
+  const SHADE_BONUS = 8;
+
   /** How much a typical traveller wants seat s: a window beats an aisle, both beat a middle,
       extra legroom is worth a lot, and every row further back or dollar of seat fee costs a little.
-      `frontRow` is the first row of the seats being compared. */
-  const score = (s, frontRow) =>
-    (s.type === 'Window' ? 30 : s.type === 'Aisle' ? 18 : 0) + (s.extra ? 25 : 0) - (s.row - frontRow) * 0.8 - s.price * 0.2;
+      `frontRow` is the first row of the seats being compared. When the sun stays on one side
+      (`sunSide` 'left' or 'right'), windows on the other side get SHADE_BONUS. */
+  const score = (s, frontRow, sunSide) =>
+    (s.type === 'Window' ? 30 : s.type === 'Aisle' ? 18 : 0) + (s.extra ? 25 : 0) - (s.row - frontRow) * 0.8 - s.price * 0.2 +
+    (sunSide && s.type === 'Window' && !sunny(s, sunSide) ? SHADE_BONUS : 0);
 
-  /** The highest-scoring open seat in the cabin (among those `test` accepts), or null if none is open. */
-  function best(map, cabin, test) {
+  /** The highest-scoring open seat in the cabin (among those `test` accepts), or null if none is open.
+      Pass `sunSide` on daytime flights where the sun stays on one side, to prefer shady windows. */
+  function best(map, cabin, test, sunSide) {
     const pool = open(map, cabin, test);
     if (!pool.length) return null;
     const front = pool[0].row;
-    return pool.reduce((a, b) => (score(b, front) > score(a, front) ? b : a));
+    return pool.reduce((a, b) => (score(b, front, sunSide) > score(a, front, sunSide) ? b : a));
   }
 
   /** Where an arrow key goes from seat `cur`. dx (−1 or 1) steps along the row, skipping taken seats;
@@ -47,5 +58,5 @@
     return null;
   }
 
-  NB.seats = { open, score, best, move };
+  NB.seats = { open, sunny, score, best, move, SHADE_BONUS };
 })();

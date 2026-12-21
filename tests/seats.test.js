@@ -79,6 +79,37 @@
     assert.equal(NB.seats.move(map, 'Y', seat(map, '10A'), 0, 1, window).id, '11A');
   });
 
+  test('seats: the sunny side is the one the sun is on (left = negative x)', () => {
+    const map = cabinMap();
+    assert.ok(NB.seats.sunny(seat(map, '10A'), 'left'));
+    assert.ok(!NB.seats.sunny(seat(map, '10F'), 'left'));
+    assert.ok(NB.seats.sunny(seat(map, '10F'), 'right'));
+    assert.ok(!NB.seats.sunny(seat(map, '10A'), 'right'));
+  });
+
+  test('seats: with the sun on one side, the best seat is a window on the other side', () => {
+    assert.equal(NB.seats.best(cabinMap(), 'Y', null, 'left').id, '10F', 'sun on the left: right window');
+    assert.equal(NB.seats.best(cabinMap(), 'Y', null, 'right').id, '10A', 'sun on the right: left window');
+    assert.equal(NB.seats.best(cabinMap(), 'J', null, 'left').id, '1F', 'business too');
+    assert.equal(NB.seats.best(cabinMap({ taken: ['10F', '11F'] }), 'Y', null, 'left').id, '12F', 'two rows back for shade');
+  });
+
+  test('seats: shade breaks ties but never buys a much worse seat', () => {
+    assert.equal(NB.seats.best(cabinMap({ extra: ['12C'] }), 'Y', null, 'left').id, '12C', 'extra legroom still wins');
+    assert.equal(NB.seats.best(cabinMap({ extra: ['10A'] }), 'Y', null, 'left').id, '10A', 'an extra-legroom sunny window beats a plain shady one');
+    const shadyOnlyAtBack = cabinMap({ taken: ['10F', '11F', '12F'] });
+    assert.equal(NB.seats.best(shadyOnlyAtBack, 'Y', null, 'left').id, '10A', 'no shady window open: the sunny one is still better than an aisle');
+  });
+
+  test('seats: night flights and flights where the sun swaps sides pick as before', () => {
+    NB.searchFlights('JFK', 'LHR', '2026-12-22').forEach((f) => {
+      const map = NB.buildSeatMap(f.aircraft, f);
+      map.cabins.forEach((c) => {
+        assert.equal(NB.seats.best(map, c.id, null, null).id, NB.seats.best(map, c.id).id, `${f.number} ${c.id}`);
+      });
+    });
+  });
+
   test('seats: works on every real seat map from a search', () => {
     NB.searchFlights('JFK', 'LHR', '2026-12-22').concat(NB.searchFlights('ORD', 'MIA', '2026-12-22')).forEach((f) => {
       const map = NB.buildSeatMap(f.aircraft, f);

@@ -422,7 +422,7 @@
     syncPass();
   }
   /** True if seat s is on the side of the aircraft that gets the sun (only call when S.sun.side is set). */
-  const onSunnySide = (s) => (s.x < 0) === (S.sun.side === 'left');
+  const onSunnySide = (s) => NB.seats.sunny(s, S.sun.side);
   /** Window letters for the left and right walls of the chosen cabin. */
   function sideLetters() {
     const row = S.map.rows.find((r) => r.cabin === S.cabin) || S.map.rows[0];
@@ -460,7 +460,8 @@
   }
   function bestSeat() {
     const f = S.seatFilter && FILTERS[S.seatFilter];
-    return NB.seats.best(S.map, S.cabin, f && f.test);
+    // on a sunny flight, a window on the shady side beats an equally good one in the glare
+    return NB.seats.best(S.map, S.cabin, f && f.test, S.sun && S.sun.side);
   }
 
   /** Arrow-key seat picking: left/right along the row, up/down to the nearest open seat in the next row. */
