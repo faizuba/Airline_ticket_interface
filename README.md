@@ -24,7 +24,7 @@ The live site is served by GitHub Pages straight from the `main` branch: **Setti
 
 ## Tests
 
-Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving (including the days the clocks change), the sun's position, flight search, arrival dates, the booking cut-off, seat maps, seat prices, boarding groups and times, checked-bag fees, the price breakdown and CO₂ estimates. It also checks the calendar file (`js/ics.js`): line folding, escaping and the event's times, and the saved trips (`js/trips.js`): rebuilding a booking, skipping damaged data and dropping landed flights. Nothing needs installing.
+Open `tests/index.html` in a browser, or visit <http://localhost:8000/tests/> while the server above is running. The page runs the tests for `js/data.js` and lists each result: the seeded random numbers, distances and headings, time zones and daylight saving (including the days the clocks change), the sun's position, flight search, arrival dates, the booking cut-off, seat maps, seat prices, boarding groups and times, checked-bag fees, the price breakdown and CO₂ estimates. It also checks the calendar file (`js/ics.js`): line folding, escaping and the event's times, the saved trips (`js/trips.js`): rebuilding a booking, skipping damaged data and dropping landed flights, and the seat picker (`js/seats.js`): which seat **Pick the best seat for me** chooses (a window on the shady side when the sun stays on one side) and where the arrow keys go. Nothing needs installing.
 
 The same tests run from the command line with Node 18 or later, still with nothing to install:
 
@@ -67,6 +67,7 @@ css/styles.css      layout, step choreography, responsive rules
 css/components.css  panels, cards, seat map and boarding pass
 js/data.js          airports, aircraft specs, flight search, seat-map builder
 js/ics.js           calendar (.ics) file for a booked flight
+js/seats.js         best-seat pick and arrow-key moves on the seat map
 js/trips.js         booked trips remembered in this browser
 js/geo.js           dotted globe, great-circle route, altitude profile
 js/sky.js           cloud scenes and the dive / climb camera moves
@@ -75,7 +76,7 @@ js/pass.js          the boarding pass that fills in as you book
 js/app.js           booking state machine and panel views
 favicon.svg         tab icon (apple-touch-icon.png for phone home screens)
 og-image.png        preview picture for shared links
-tests/              browser test page for js/data.js, js/ics.js and js/trips.js
+tests/              browser test page for js/data.js, js/ics.js, js/trips.js and js/seats.js
 tests/run.js        runs the same tests in Node (npm test)
 package.json        npm test and npm start scripts; no dependencies
 .github/workflows/  GitHub Actions: runs the tests on pushes and pull requests
