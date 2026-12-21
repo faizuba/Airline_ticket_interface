@@ -128,6 +128,11 @@
     const asUTC = Date.UTC(+m.year, +m.month - 1, +m.day, +m.hour % 24, +m.minute, +m.second);
     return Math.round((asUTC - date.getTime()) / 60000);
   };
+  /** True for a real calendar day written YYYY-MM-DD. JavaScript quietly rolls
+      impossible dates forward (2027-02-30 becomes 2 March), so the day has to come
+      back unchanged, not just parse. */
+  NB.isDay = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    !isNaN(new Date(d + 'T00:00:00Z')) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
   /** A Date for wall-clock time hh:mm on dateStr (YYYY-MM-DD) in tz. */
   NB.zonedDate = (dateStr, hh, mm, tz) => {
     const [y, mo, d] = dateStr.split('-').map(Number);

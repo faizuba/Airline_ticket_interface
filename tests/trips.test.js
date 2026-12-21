@@ -64,7 +64,7 @@
   trial('damaged records are skipped and good ones are kept', () => {
     const good = NB.trips.pack(book('JFK', 'LHR', '2026-12-22'));
     const bad = [
-      null, 7, 'x', {}, { ...good, from: 'XXX' }, { ...good, from: 'constructor' }, { ...good, to: good.from }, { ...good, date: '2026-99-99' },
+      null, 7, 'x', {}, { ...good, from: 'XXX' }, { ...good, from: 'constructor' }, { ...good, to: good.from }, { ...good, date: '2026-99-99' }, { ...good, date: '2026-02-30' },
       { ...good, date: undefined }, { ...good, seat: '99Z' }, { ...good, seat: 'constructor' }, { ...good, last: 5 },
       { ...good, number: 'NX 1' }, { ...good, dep: '2026-12-22T00:00:00.000Z' },   // the schedule changed
     ];
