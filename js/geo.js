@@ -119,7 +119,10 @@
     if (!running) return;
     requestAnimationFrame(loop);
     if (!cv.offsetParent || document.body.dataset.step === 'search') return;
-    const t = (now - t0) / 1000;
+    // `now` is when this frame started, which can be a few ms *before* setRoute read
+    // performance.now() into t0. A negative t would put the plane at arc point -1 and
+    // throw in drawRoute, so the route clock starts at 0, never below.
+    const t = Math.max(0, (now - t0) / 1000);
     const sway = NB.reducedMotion ? 0 : 1;
     const c = { lam: center.lam + Math.sin(t * 0.25) * 0.08 * sway, phi: center.phi + Math.cos(t * 0.2) * 0.03 * sway };
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
