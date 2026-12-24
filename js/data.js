@@ -264,6 +264,32 @@
       : `First bag $${bagPrice(0)}, then $${bagPrice(1)} each`;
   };
 
+  /* ---------- passenger details ----------
+     The details step asks for names "exactly as they appear on the passport". Passports
+     print letters (in any alphabet, with accents) plus spaces, hyphens, apostrophes and
+     sometimes a full stop, so that's what a name may contain: "José", "Anne-Marie",
+     "O'Brien" and "Nguyễn" pass, "Ada2" and "<b>" don't. */
+  NB.nameMax = 40;
+  /** Trim a name and squeeze runs of spaces to one, as it will be printed on the pass. */
+  NB.cleanName = (v) => String(v == null ? '' : v).trim().replace(/\s+/g, ' ');
+  /** What's wrong with a name, in a few words, or null if it's fine. `which` is "first" or "last". */
+  NB.nameProblem = (v, which = 'first') => {
+    const name = NB.cleanName(v);
+    if (!name) return `Enter your ${which} name`;
+    if (name.length > NB.nameMax) return `Keep it to ${NB.nameMax} characters`;
+    if (!/^[\p{L}\p{M} '’.-]+$/u.test(name)) return 'Letters only: no digits or symbols';
+    if (!/\p{L}/u.test(name)) return 'Include at least one letter';
+    return null;
+  };
+  /** What's wrong with an email address, or null if it looks deliverable. */
+  NB.emailProblem = (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v == null ? '' : v).trim()) ? null : 'Enter an email like you@example.com');
+  /** Every problem with the details step at once: { first, last, email }, each a message or null. */
+  NB.paxProblems = (pax) => ({
+    first: NB.nameProblem(pax.first, 'first'),
+    last: NB.nameProblem(pax.last, 'last'),
+    email: NB.emailProblem(pax.email),
+  });
+
   /* ---------- price breakdown ----------
      What the review step lists and the "Confirm & pay" button charges. Taxes and
      fees are 11% of the fare plus $38, rounded to the dollar; seat and bag fees

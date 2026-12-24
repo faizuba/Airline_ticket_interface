@@ -332,3 +332,42 @@ test('price breakdown: the receipt adds up for every flight, cabin, seat tier an
   });
   assert.ok(checked > 100, `checked ${checked} combinations`);
 });
+
+/* ---------- passenger details ---------- */
+test('names: real passport names pass, in any alphabet', () => {
+  ['Ada', 'José', 'Anne-Marie', "O'Brien", 'O’Brien', 'Nguyễn', 'Nguye\u0302\u0303n', 'Mary Jane', 'St. John', 'Zoë', 'Søren', 'Łukasz', '김', 'محمد', 'Ἀλέξανδρος']
+    .forEach((n) => assert.equal(NB.nameProblem(n), null, n));
+});
+
+test('names: empty, too long, digits and symbols are caught with a reason', () => {
+  assert.equal(NB.nameProblem('', 'first'), 'Enter your first name');
+  assert.equal(NB.nameProblem('   ', 'last'), 'Enter your last name');
+  assert.equal(NB.nameProblem(undefined, 'last'), 'Enter your last name');
+  assert.equal(NB.nameProblem('A'.repeat(NB.nameMax)), null, 'exactly the limit is fine');
+  assert.equal(NB.nameProblem('A'.repeat(NB.nameMax + 1)), `Keep it to ${NB.nameMax} characters`);
+  ['Ada2', '<b>Ada</b>', 'Ada!', 'ada@example.com', 'Ada_Lovelace', 'Ada\tLovelace\u0000'].forEach((n) =>
+    assert.ok(NB.nameProblem(n) && NB.nameProblem(n).startsWith('Letters only'), n));
+  ['-', "' .", '\u0301'].forEach((n) => assert.ok(NB.nameProblem(n), `${JSON.stringify(n)} has no letters`));
+});
+
+test('names: spaces are trimmed and squeezed before checking and printing', () => {
+  assert.equal(NB.cleanName('  Mary    Jane  '), 'Mary Jane');
+  assert.equal(NB.cleanName(null), '');
+  assert.equal(NB.nameProblem('  Mary    Jane  '), null);
+  assert.equal(NB.nameProblem(' ' + 'A'.repeat(NB.nameMax) + '   '), null, 'outer spaces do not count toward the limit');
+});
+
+test('email: a plausible address passes, the usual typos do not', () => {
+  ['you@example.com', 'a.b+tag@mail.co.uk', ' ada@example.com '].forEach((e) => assert.equal(NB.emailProblem(e), null, e));
+  ['', 'you', 'you@example', 'you@@example.com', 'you @example.com', '@example.com', 'you@.com', undefined]
+    .forEach((e) => assert.equal(NB.emailProblem(e), 'Enter an email like you@example.com', String(e)));
+});
+
+test('details step: every field is checked at once', () => {
+  const fine = NB.paxProblems({ first: 'Ada', last: 'Lovelace', email: 'ada@example.com' });
+  ['first', 'last', 'email'].forEach((k) => assert.equal(fine[k], null, k));
+  const p = NB.paxProblems({ first: '', last: 'L0velace', email: 'ada' });
+  assert.equal(p.first, 'Enter your first name');
+  assert.ok(p.last.startsWith('Letters only'));
+  assert.equal(p.email, 'Enter an email like you@example.com');
+});
