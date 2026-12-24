@@ -49,6 +49,7 @@
 .swap svg { width: 16px; height: 16px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .field.invalid { border-color: rgba(255, 110, 110, .7); }
+.field-err { display: block; font-style: normal; color: #ff8c8c; text-transform: none; letter-spacing: 0; margin-top: 2px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
