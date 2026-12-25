@@ -60,6 +60,22 @@
     return 0;
   }
   function syncPass() { NB.Pass.update(S, progress()); }
+  /** Show (or clear, with null) what's wrong with one of the details fields, right in its label. */
+  function markField(k, problem) {
+    const input = $('#' + k), field = input.closest('.field');
+    field.classList.toggle('invalid', !!problem);
+    input.setAttribute('aria-invalid', problem ? 'true' : 'false');
+    let note = $('.field-err', field);
+    if (!problem) { if (note) note.remove(); input.removeAttribute('aria-describedby'); return; }
+    if (!note) {
+      note = document.createElement('em');
+      note.className = 'field-err';
+      note.id = k + 'Err';
+      $('span', field).append(note);
+      input.setAttribute('aria-describedby', note.id);
+    }
+    note.textContent = problem;
+  }
   function toast(msg) {
     const t = $('#toast');
     t.innerHTML = msg;
@@ -308,8 +324,8 @@
     details: () => `
       <div class="ph">${backBtn}<div style="flex:1"><h2>Who's flying?</h2><p>Enter names exactly as they appear on the passport</p></div></div>
       <div class="grid-2" style="margin-top:0">
-        <label class="field"><span>First name</span><input id="first" autocomplete="given-name" value="${esc(S.pax.first)}" placeholder="Ada"></label>
-        <label class="field"><span>Last name</span><input id="last" autocomplete="family-name" value="${esc(S.pax.last)}" placeholder="Lovelace"></label>
+        <label class="field"><span>First name</span><input id="first" autocomplete="given-name" maxlength="${NB.nameMax}" value="${esc(S.pax.first)}" placeholder="Ada"></label>
+        <label class="field"><span>Last name</span><input id="last" autocomplete="family-name" maxlength="${NB.nameMax}" value="${esc(S.pax.last)}" placeholder="Lovelace"></label>
       </div>
       <label class="field" style="margin-top:8px"><span>Email for your e-ticket</span><input id="email" type="email" autocomplete="email" value="${esc(S.pax.email)}" placeholder="you@example.com"></label>
       <p class="section-label">Meal preference</p>
@@ -552,8 +568,8 @@
     details() {
       $('#bagNote').textContent = NB.bagNote(S.cabin, S.cabinName);
       ['first', 'last', 'email'].forEach((k) => $('#' + k).addEventListener('input', (e) => {
-        S.pax[k] = e.target.value.trim();
-        e.target.closest('.field').classList.remove('invalid');
+        S.pax[k] = k === 'email' ? e.target.value.trim() : NB.cleanName(e.target.value);
+        markField(k, null);
         syncPass();
       }));
       $$('[data-meal]').forEach((b) => b.addEventListener('click', () => {
@@ -563,11 +579,12 @@
       $('#bagMinus').addEventListener('click', () => { S.bags = Math.max(0, S.bags - 1); $('#bagN').textContent = S.bags; });
       $('#bagPlus').addEventListener('click', () => { S.bags = Math.min(3, S.bags + 1); $('#bagN').textContent = S.bags; });
       $('#toReview').addEventListener('click', () => {
-        let ok = true;
-        [['first', (v) => v.length > 0], ['last', (v) => v.length > 0], ['email', (v) => /^\S+@\S+\.\S+$/.test(v)]].forEach(([k, test]) => {
-          if (!test(S.pax[k])) { ok = false; $('#' + k).closest('.field').classList.add('invalid'); }
-        });
-        if (ok) go('review'); else toast('Please fill in your name and a valid email');
+        const problems = NB.paxProblems(S.pax);
+        const bad = ['first', 'last', 'email'].filter((k) => problems[k]);
+        ['first', 'last', 'email'].forEach((k) => markField(k, problems[k]));
+        if (!bad.length) return go('review');
+        $('#' + bad[0]).focus();
+        toast(bad.length === 1 ? problems[bad[0]] : 'Check the fields marked in red');
       });
       NB.Plane.filter(null);
       NB.Plane.focusSeat(S.seat.id);
