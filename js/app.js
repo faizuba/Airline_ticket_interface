@@ -346,7 +346,8 @@
         <div class="sum-row"><span>CO₂ estimate</span><span>${NB.fmtCO2(NB.co2(f, S.cabin))} per person</span></div>
         <div class="sum-row"><span>Passenger</span><span>${esc(S.pax.first)} ${esc(S.pax.last)}</span></div>
         <div class="sum-row"><span>Seat</span><span>${S.seat.id} · ${S.seat.type} · ${S.cabinName}</span></div>
-        <div class="sum-row"><span>Extras</span><span>${S.meal} meal · ${S.bags} bag${S.bags === 1 ? '' : 's'}</span></div>
+        <div class="sum-row"><span>Meal</span><span>${S.meal}</span></div>
+        <div class="sum-row"><span>Checked bags</span><span>${NB.bagSummary(S.cabin, S.bags)}</span></div>
       </div>
       ${timeNote()}
       <p class="section-label">Price</p>
