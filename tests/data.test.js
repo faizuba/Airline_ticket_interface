@@ -269,6 +269,42 @@ test('the bag note says what is included and what extra bags cost', () => {
   assert.equal(NB.bagNote('J', 'Business'), '2 included with Business, then $45 each');
 });
 
+test('bags start at what the cabin includes, so nothing paid is pre-selected', () => {
+  assert.equal(NB.defaultBags('Y'), 0, 'economy starts with no bags');
+  assert.equal(NB.defaultBags('W'), 2, 'premium economy starts with its 2 included bags');
+  assert.equal(NB.defaultBags('J'), 2, 'business starts with its 2 included bags');
+  assert.equal(NB.defaultBags('?'), 0, 'an unknown cabin includes nothing');
+  ['Y', 'W', 'J'].forEach((id) => assert.equal(NB.bagFee(id, NB.defaultBags(id)), 0, `${id}: the starting bags are free`));
+});
+
+test('bag counts stay whole and between 0 and the limit', () => {
+  assert.equal(NB.bagMax, 3);
+  [[-1, 0], [0, 0], [2, 2], [3, 3], [4, 3], [1.6, 2], ['2', 2], [NaN, 0], [undefined, 0]]
+    .forEach(([n, want]) => assert.equal(NB.clampBags(n), want, String(n)));
+});
+
+test('the label beside the stepper says what the bags cost', () => {
+  assert.equal(NB.bagFeeLabel('Y', 0), 'No bags');
+  assert.equal(NB.bagFeeLabel('Y', 1), '+$35');
+  assert.equal(NB.bagFeeLabel('Y', 2), '+$80');
+  assert.equal(NB.bagFeeLabel('J', 2), 'Included');
+  assert.equal(NB.bagFeeLabel('W', 3), '+$45');
+});
+
+test('the review line says which bags are paid and which are included', () => {
+  assert.equal(NB.bagSummary('Y', 0), 'No checked bags');
+  assert.equal(NB.bagSummary('Y', 1), '1 bag ($35)');
+  assert.equal(NB.bagSummary('Y', 3), '3 bags ($125)');
+  assert.equal(NB.bagSummary('J', 1), '1 bag (included)');
+  assert.equal(NB.bagSummary('J', 2), '2 bags (included)');
+  assert.equal(NB.bagSummary('W', 3), '3 bags (2 included, +$45)');
+  // The money in the line always matches what the price breakdown charges.
+  ['Y', 'W', 'J'].forEach((id) => [0, 1, 2, 3].forEach((n) => {
+    const fee = NB.priceBreakdown(1000, id, null, n).bagFee;
+    if (fee) assert.ok(NB.bagSummary(id, n).includes(NB.money(fee)), `${id} ${n}: shows ${NB.money(fee)}`);
+  }));
+});
+
 test('every cabin perk that mentions bags matches the bag allowance', () => {
   let checked = 0;
   Object.values(NB.aircraft).forEach((ac) => ac.cabins.forEach((c) => {
