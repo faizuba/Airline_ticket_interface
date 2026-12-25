@@ -1,9 +1,42 @@
 /* ==========================================================
    Nimbus Air — the boarding pass that assembles itself as you book
+   The text for each field comes from NB.passFields(), which doesn't
+   touch the page, so tests/index.html can check it.
    ========================================================== */
 (function () {
   const NB = window.NB;
   const Pass = (NB.Pass = {});
+
+  /** The short type code printed on the pass: B787-9, A350-900. Boeing names in data.js
+      are bare numbers, Airbus names already start with the letter, so add it only if missing. */
+  NB.aircraftCode = (a) => {
+    const letter = a.maker.charAt(0).toUpperCase();
+    return a.name.toUpperCase().startsWith(letter) ? a.name : letter + a.name;
+  };
+
+  /** The text of every pass field we know so far, from the booking state in app.js
+      ({ from, to, flight, cabin, cabinName, seat, pax, ticket }; any of them may be missing).
+      A field that isn't known yet is null. */
+  NB.passFields = (s) => {
+    const f = s.flight;
+    const pax = s.pax && s.pax.last ? s.pax : null;
+    return {
+      from: s.from ? s.from.code : null,
+      fromCity: s.from ? s.from.city : null,
+      to: s.to ? s.to.code : null,
+      toCity: s.to ? s.to.city : null,
+      flight: f ? f.number : null,
+      date: f ? NB.fmtShortDate(f.dep, f.from.tz) : null,
+      dep: f ? NB.fmtTime(f.dep, f.from.tz) : null,
+      aircraft: f ? NB.aircraftCode(f.aircraft) : null,
+      cabin: s.cabin ? s.cabinName.toUpperCase() : null,
+      seat: s.seat ? s.seat.id : null,
+      group: s.seat ? NB.boardingGroup(s.seat) : null,
+      name: pax ? [pax.last, pax.first].filter(Boolean).join('/').toUpperCase() : null,
+      gate: s.ticket ? s.ticket.gate : null,
+      board: s.ticket && f ? NB.fmtTime(NB.boardingTime(f), f.from.tz) : null,
+    };
+  };
   let root, vals = {};
 
   const planeIcon = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
@@ -64,21 +97,7 @@
 
   /** Paint every field we know so far. progress is 0..1. */
   Pass.update = (s, progress) => {
-    const f = s.flight;
-    set('from', s.from && s.from.code);
-    set('fromCity', s.from && s.from.city);
-    set('to', s.to && s.to.code);
-    set('toCity', s.to && s.to.city);
-    set('flight', f && f.number);
-    set('date', f && NB.fmtShortDate(f.dep, f.from.tz));
-    set('dep', f && NB.fmtTime(f.dep, f.from.tz));
-    set('aircraft', f && `${f.aircraft.maker === 'Boeing' ? 'B' : 'A'}${f.aircraft.name}`);
-    set('cabin', s.cabin ? s.cabinName.toUpperCase() : null);
-    set('seat', s.seat && s.seat.id);
-    set('group', s.seat && NB.boardingGroup(s.seat));
-    set('name', s.pax && s.pax.last ? `${s.pax.last.toUpperCase()}/${s.pax.first.toUpperCase()}` : null);
-    set('gate', s.ticket && s.ticket.gate);
-    set('board', s.ticket && NB.fmtTime(NB.boardingTime(f), f.from.tz));
+    Object.entries(NB.passFields(s)).forEach(([k, v]) => set(k, v));
     set('pct', progress > 0 ? Math.round(progress * 100) + '%' : null);
     root.classList.toggle('ghost', !s.from);
     root.querySelector('.pass-progress i').style.width = progress * 100 + '%';
