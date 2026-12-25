@@ -196,6 +196,9 @@
 .stepper .ctl { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 16px; }
 .stepper button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, .07); cursor: pointer; }
 .stepper button:hover { background: rgba(255, 255, 255, .15); }
+.stepper button:disabled { opacity: .35; cursor: default; background: rgba(255, 255, 255, .07); }
+.stepper .bag-fee { font-size: 12px; color: var(--muted); min-width: 62px; text-align: right; }
+.stepper .bag-fee.paid { color: var(--accent); }
 .summary { border-radius: 16px; border: 1px solid var(--line); background: rgba(255, 255, 255, .04); overflow: hidden; }
 .summary .sum-row { display: flex; justify-content: space-between; gap: 10px; padding: 11px 14px; font-size: 13px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
 .summary .sum-row:last-child { border-bottom: 0; }

@@ -25,7 +25,7 @@
     date: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`,
     from: null, to: null, flights: [], flight: null, map: null,
     cabin: null, cabinName: null, seat: null,
-    pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 1, ticket: null,
+    pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 0, ticket: null,
     sort: 'time', seatFilter: null,
   };
   let busy = false;
@@ -331,7 +331,7 @@
       <p class="section-label">Meal preference</p>
       <div class="chips" id="meals">${['Standard', 'Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Gluten-free'].map((m) => `<button class="chip ${m === S.meal ? 'on' : ''}" data-meal="${m}">${m}</button>`).join('')}</div>
       <p class="section-label">Checked bags</p>
-      <div class="stepper"><div class="lbl"><b>23 kg bags</b><span id="bagNote"></span></div><div class="ctl"><button id="bagMinus" aria-label="Fewer bags">−</button><span id="bagN">${S.bags}</span><button id="bagPlus" aria-label="More bags">+</button></div></div>
+      <div class="stepper"><div class="lbl"><b>23 kg bags</b><span id="bagNote"></span></div><div class="ctl"><span class="bag-fee" id="bagFee" aria-live="polite"></span><button id="bagMinus" aria-label="Fewer bags">−</button><span id="bagN">${S.bags}</span><button id="bagPlus" aria-label="More bags">+</button></div></div>
       <button class="btn primary block" id="toReview">Review & pay</button>`,
 
     review: () => {
@@ -346,7 +346,8 @@
         <div class="sum-row"><span>CO₂ estimate</span><span>${NB.fmtCO2(NB.co2(f, S.cabin))} per person</span></div>
         <div class="sum-row"><span>Passenger</span><span>${esc(S.pax.first)} ${esc(S.pax.last)}</span></div>
         <div class="sum-row"><span>Seat</span><span>${S.seat.id} · ${S.seat.type} · ${S.cabinName}</span></div>
-        <div class="sum-row"><span>Extras</span><span>${S.meal} meal · ${S.bags} bag${S.bags === 1 ? '' : 's'}</span></div>
+        <div class="sum-row"><span>Meal</span><span>${S.meal}</span></div>
+        <div class="sum-row"><span>Checked bags</span><span>${NB.bagSummary(S.cabin, S.bags)}</span></div>
       </div>
       ${timeNote()}
       <p class="section-label">Price</p>
@@ -543,6 +544,7 @@
         if (busy) return;
         const c = S.flight.aircraft.cabins.find((k) => k.id === b.dataset.c);
         S.cabin = c.id; S.cabinName = c.name;
+        S.bags = NB.defaultBags(c.id); // start with the bags this fare includes, never a paid one
         b.classList.add('on');
         NB.Plane.setMode('cabin', { cabin: c.id });
         go('seat');
@@ -576,8 +578,17 @@
         S.meal = b.dataset.meal;
         $$('[data-meal]').forEach((x) => x.classList.toggle('on', x === b));
       }));
-      $('#bagMinus').addEventListener('click', () => { S.bags = Math.max(0, S.bags - 1); $('#bagN').textContent = S.bags; });
-      $('#bagPlus').addEventListener('click', () => { S.bags = Math.min(3, S.bags + 1); $('#bagN').textContent = S.bags; });
+      const syncBags = () => {
+        $('#bagN').textContent = S.bags;
+        const fee = $('#bagFee');
+        fee.textContent = NB.bagFeeLabel(S.cabin, S.bags);
+        fee.classList.toggle('paid', NB.bagFee(S.cabin, S.bags) > 0);
+        $('#bagMinus').disabled = S.bags <= 0;
+        $('#bagPlus').disabled = S.bags >= NB.bagMax;
+      };
+      $('#bagMinus').addEventListener('click', () => { S.bags = NB.clampBags(S.bags - 1); syncBags(); });
+      $('#bagPlus').addEventListener('click', () => { S.bags = NB.clampBags(S.bags + 1); syncBags(); });
+      syncBags();
       $('#toReview').addEventListener('click', () => {
         const problems = NB.paxProblems(S.pax);
         const bad = ['first', 'last', 'email'].filter((k) => problems[k]);
@@ -768,7 +779,7 @@
   function reset() {
     if (busy) return;
     busy = true;
-    Object.assign(S, { from: null, to: null, flights: [], flight: null, map: null, cabin: null, cabinName: null, seat: null, pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 1, ticket: null });
+    Object.assign(S, { from: null, to: null, flights: [], flight: null, map: null, cabin: null, cabinName: null, seat: null, pax: { first: '', last: '', email: '' }, meal: 'Standard', bags: 0, ticket: null });
     preparePrint();
     NB.Pass.reset();
     stopCountdown();

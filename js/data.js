@@ -263,6 +263,28 @@
       ? `${incl} included with ${cabinName}, then $${bagPrice(incl)} each`
       : `First bag $${bagPrice(0)}, then $${bagPrice(1)} each`;
   };
+  /** Most checked bags one passenger can add. */
+  NB.bagMax = 3;
+  /** Bags a booking starts with: the ones the cabin includes, so no paid bag is ever pre-selected. */
+  NB.defaultBags = (cabinId) => Math.min(NB.bagsIncluded[cabinId] || 0, NB.bagMax);
+  /** Keep a bag count a whole number from 0 to NB.bagMax. */
+  NB.clampBags = (n) => NB.clamp(Math.round(Number(n) || 0), 0, NB.bagMax);
+  /** What `count` bags cost in a cabin, as shown beside the stepper: "No bags", "Included" or "+$80". */
+  NB.bagFeeLabel = (cabinId, count) => {
+    if (!count) return 'No bags';
+    const fee = NB.bagFee(cabinId, count);
+    return fee ? '+' + NB.money(fee) : 'Included';
+  };
+  /** The bags line on the review step: "2 bags (included)", "1 bag ($35)", "3 bags (2 included, +$45)". */
+  NB.bagSummary = (cabinId, count) => {
+    const n = NB.clampBags(count);
+    const words = `${n} bag${n === 1 ? '' : 's'}`;
+    if (!n) return 'No checked bags';
+    const included = Math.min(n, NB.bagsIncluded[cabinId] || 0);
+    const fee = NB.bagFee(cabinId, n);
+    if (!fee) return `${words} (included)`;
+    return included ? `${words} (${included} included, +${NB.money(fee)})` : `${words} (${NB.money(fee)})`;
+  };
 
   /* ---------- passenger details ----------
      The details step asks for names "exactly as they appear on the passport". Passports
