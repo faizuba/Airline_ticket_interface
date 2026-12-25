@@ -76,7 +76,7 @@ js/pass.js          the boarding pass that fills in as you book
 js/app.js           booking state machine and panel views
 favicon.svg         tab icon (apple-touch-icon.png for phone home screens)
 og-image.png        preview picture for shared links
-tests/              browser test page for js/data.js, js/ics.js, js/trips.js and js/seats.js
+tests/              browser test page for js/data.js, js/ics.js, js/trips.js, js/seats.js and js/pass.js
 tests/run.js        runs the same tests in Node (npm test)
 package.json        npm test and npm start scripts; no dependencies
 .github/workflows/  GitHub Actions: runs the tests on pushes and pull requests
