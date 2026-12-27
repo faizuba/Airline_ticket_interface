@@ -649,6 +649,7 @@
     busy = true;
     S.flight = f;
     S.map = NB.buildSeatMap(f.aircraft, f);
+    NB.trips.markBooked(S.map, f); // a seat you already booked on this flight shows as taken
     S.cabin = null; S.seat = null; S.seatFilter = null;
     S.sun = NB.sunSide(f);
     renderRoute(f);
@@ -798,7 +799,7 @@
     hover: (s, x, y) => {
       const tip = $('#tip');
       if (!s) { tip.classList.remove('on'); return; }
-      const fee = s.taken ? '<span class="tk">Taken</span>' : s.price ? `<span class="tp">+$${s.price}</span>` : '<span class="tp">Included</span>';
+      const fee = s.yours ? '<span class="tk">Booked by you</span>' : s.taken ? '<span class="tk">Taken</span>' : s.price ? `<span class="tp">+$${s.price}</span>` : '<span class="tp">Included</span>';
       tip.innerHTML = `<b>${s.id}</b>${s.type} · ${s.cabinName}${s.extra ? ' · Extra legroom' : ''} · ${fee}`;
       tip.style.left = x + 'px';
       tip.style.top = y + 'px';
