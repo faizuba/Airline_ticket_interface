@@ -61,6 +61,41 @@
     assert.equal(NB.trips.list(b.flight.arr).length, 0, 'landed');
   });
 
+  trial('a seat you booked shows as taken (and yours) when you open the same flight again', () => {
+    const b = book('JFK', 'LHR', '2026-12-22', 3);
+    NB.trips.add(b, NOW);
+    const map = NB.buildSeatMap(b.flight.aircraft, b.flight);
+    assert.equal(map.seats[b.seat.id].taken, false, 'free before marking');
+    assert.equal(NB.trips.markBooked(map, b.flight, NOW), 1);
+    assert.equal(map.seats[b.seat.id].taken, true, 'taken after marking');
+    assert.equal(map.seats[b.seat.id].yours, true, 'marked as yours');
+    const others = Object.values(map.seats).filter((s) => s.id !== b.seat.id);
+    assert.equal(others.some((s) => s.yours), false, 'no other seat is yours');
+    const fresh = Object.values(NB.buildSeatMap(b.flight.aircraft, b.flight).seats);
+    assert.equal(others.filter((s) => s.taken).length, fresh.filter((s) => s.taken && s.id !== b.seat.id).length, 'other seats unchanged');
+  });
+
+  trial('every booked seat on the flight is marked; other flights and days are left alone', () => {
+    const one = book('JFK', 'LHR', '2026-12-22', 0), two = book('JFK', 'LHR', '2026-12-22', 7, 'Hopper');
+    NB.trips.add(one, NOW);
+    NB.trips.add(two, NOW);
+    assert.equal(NB.trips.markBooked(NB.buildSeatMap(one.flight.aircraft, one.flight), one.flight, NOW), 2, 'same flight');
+    const nextDay = NB.searchFlights('JFK', 'LHR', '2026-12-23')[0];
+    assert.equal(NB.trips.markBooked(NB.buildSeatMap(nextDay.aircraft, nextDay), nextDay, NOW), 0, 'next day');
+    const later = NB.searchFlights('JFK', 'LHR', '2026-12-22')[1];
+    assert.equal(NB.trips.markBooked(NB.buildSeatMap(later.aircraft, later), later, NOW), 0, 'later flight that day');
+  });
+
+  trial('a removed or landed trip frees its seat again', () => {
+    const b = book('JFK', 'LHR', '2026-12-22', 2);
+    NB.trips.add(b, NOW);
+    const mark = (now) => NB.trips.markBooked(NB.buildSeatMap(b.flight.aircraft, b.flight), b.flight, now);
+    assert.equal(mark(b.flight.arr), 0, 'landed');
+    assert.equal(mark(NOW), 1, 'still listed');
+    NB.trips.remove(b.ticket.pnr, NOW);
+    assert.equal(mark(NOW), 0, 'removed');
+  });
+
   trial('damaged records are skipped and good ones are kept', () => {
     const good = NB.trips.pack(book('JFK', 'LHR', '2026-12-22'));
     const bad = [
