@@ -181,10 +181,9 @@
   function recentChips() {
     const list = loadRecent();
     if (!list.length) return '';
-    const t0 = localToday();
     return `<p class="section-label" style="display:flex;justify-content:space-between;align-items:center">Recent searches<button class="link-btn" id="clearRecent">Clear</button></p>
       <div class="chips">${list.map((r) => {
-        const d = r.date >= t0 ? r.date : '';
+        const d = r.date >= NB.todayAt(r.from) ? r.date : '';
         return `<button class="chip" data-recent data-from="${r.from}" data-to="${r.to}" data-date="${d}"><b>${r.from}</b> → <b>${r.to}</b>${d ? ` · ${dayFmt(d, { day: 'numeric', month: 'short' })}` : ''}</button>`;
       }).join('')}</div>`;
   }
@@ -210,11 +209,11 @@
     duration: { label: 'Fastest', fn: (a, b) => a.blockMin - b.blockMin || a.dep - b.dep },
   };
   const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
-  const localToday = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
   const dayFmt = (d, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...o }).format(new Date(d + 'T00:00:00Z'));
-  /** Lowest fare for each of the 3 days either side of the chosen date. */
+  /** Lowest fare for each of the 3 days either side of the chosen date. Days before
+      today at the origin airport (NB.todayAt) have nothing on sale. */
   function fareCalendar() {
-    const t0 = localToday();
+    const t0 = NB.todayAt(S.from.code);
     const days = [-3, -2, -1, 0, 1, 2, 3].map((n) => addDays(S.date, n));
     const now = new Date();
     const fares = days.map((d) => (d < t0 ? null : NB.lowestOpenFare(NB.searchFlights(S.from.code, S.to.code, d), now)));
@@ -267,7 +266,7 @@
         <label class="field"><span>To</span><select id="to">${airportOpts(S.toCode)}</select><em class="code" id="toCode">${S.toCode}</em></label>
       </div>
       <div class="grid-2">
-        <label class="field"><span>Depart</span><input type="date" id="date" value="${S.date}" min="${localToday()}"></label>
+        <label class="field"><span>Depart</span><input type="date" id="date" value="${S.date}" min="${NB.todayAt(S.fromCode)}"></label>
         <label class="field"><span>Travellers</span><input value="1 Adult" readonly></label>
       </div>
       ${tripRows()}
@@ -494,7 +493,11 @@
   const BIND = {
     search() {
       const from = $('#from'), to = $('#to');
-      const sync = () => { S.fromCode = from.value; S.toCode = to.value; $('#fromCode').textContent = S.fromCode; $('#toCode').textContent = S.toCode; };
+      const sync = () => {
+        S.fromCode = from.value; S.toCode = to.value;
+        $('#fromCode').textContent = S.fromCode; $('#toCode').textContent = S.toCode;
+        $('#date').min = NB.todayAt(S.fromCode); // dates are local to the departure airport
+      };
       from.addEventListener('change', sync);
       to.addEventListener('change', sync);
       $('#date').addEventListener('change', (e) => { if (e.target.value) S.date = e.target.value; });
@@ -609,7 +612,9 @@
   /* ---------- transitions ---------- */
   function search() {
     if (S.fromCode === S.toCode) return toast('Pick two different airports');
-    if (!S.date || S.date < localToday()) return toast('Pick a departure date from today onwards');
+    // a search date is the local date at the departure airport, so "today" is read there too
+    const today = NB.todayAt(S.fromCode);
+    if (!S.date || S.date < today) return toast(`Pick a departure date from today onwards (it's ${dayFmt(today, { day: 'numeric', month: 'short' })} in ${NB.airports[S.fromCode].city})`);
     saveRecent();
     S.from = NB.airports[S.fromCode];
     S.to = NB.airports[S.toCode];
@@ -631,7 +636,7 @@
     const q = new URLSearchParams(location.search);
     const from = (q.get('from') || '').toUpperCase(), to = (q.get('to') || '').toUpperCase(), date = q.get('date') || '';
     if (!NB.airports[from] || !NB.airports[to] || from === to) return null;
-    const real = NB.isDay(date), ok = real && date >= localToday();
+    const real = NB.isDay(date), ok = real && date >= NB.todayAt(from);
     // stale: a real day that has passed; impossible: something like 2027-02-30
     return { from, to, date: ok ? date : null, stale: real && !ok, impossible: !!date && !real };
   }
@@ -835,7 +840,7 @@
     if (last) {
       S.fromCode = last.from;
       S.toCode = last.to;
-      if (last.date >= localToday()) S.date = last.date;
+      if (last.date >= NB.todayAt(last.from)) S.date = last.date;
     }
     go('search');
   }
