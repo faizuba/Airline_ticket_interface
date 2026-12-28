@@ -62,5 +62,21 @@
   const add = (booking, now) => write([...without(list(now), booking.ticket.pnr), booking]);
   const remove = (pnr, now) => write(without(list(now), pnr));
 
-  NB.trips = { KEY, pack, unpack, list, add, remove };
+  /** Seats on this flight that you've already booked (trips still listed), marked taken in
+      its seat map with yours: true, so the same seat can't be sold twice. Seat maps are
+      generated from seeds and know nothing about bookings, so this is where they meet.
+      Returns how many seats it marked. */
+  const markBooked = (map, flight, now) => {
+    let marked = 0;
+    list(now).forEach((t) => {
+      if (t.flight.id !== flight.id || !Object.prototype.hasOwnProperty.call(map.seats, t.seat.id)) return;
+      const seat = map.seats[t.seat.id];
+      seat.taken = true;
+      seat.yours = true;
+      marked++;
+    });
+    return marked;
+  };
+
+  NB.trips = { KEY, pack, unpack, list, add, remove, markBooked };
 })();
