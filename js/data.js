@@ -387,6 +387,10 @@
   NB.bookingCutoffMin = 60;
   /** True if flight f can still be booked at `now` (a Date; defaults to the current time). */
   NB.isBookable = (f, now = new Date()) => f.dep.getTime() - now.getTime() >= NB.bookingCutoffMin * 60000;
+  /** Today's date (YYYY-MM-DD) at airport `code`, at `now`. A search date is the local
+      departure date at the origin, so "today" has to be read there too: at 6 pm in New
+      York it is already tomorrow in Tokyo, and tonight's JFK flights are still on sale. */
+  NB.todayAt = (code, now = new Date()) => NB.fmtDay(now, NB.airports[code].tz);
   /** Lowest fare across the flights that can still be booked at `now`, or null if none can. */
   NB.lowestOpenFare = (flights, now = new Date()) => {
     const open = flights.filter((f) => NB.isBookable(f, now));

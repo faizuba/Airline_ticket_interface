@@ -186,6 +186,28 @@ test('a search for today keeps only the flights still on sale', () => {
   assert.equal(list.filter((f) => NB.isBookable(f, night)).length, 0, 'late at night nothing is left');
 });
 
+test('today is the date at the departure airport, not on this computer', () => {
+  const now = new Date('2026-12-27T23:00:00Z'); // 6 pm in New York, 11 pm in London, 8 am next day in Tokyo
+  assert.equal(NB.todayAt('JFK', now), '2026-12-27');
+  assert.equal(NB.todayAt('LHR', now), '2026-12-27');
+  assert.equal(NB.todayAt('HND', now), '2026-12-28');
+  assert.equal(NB.todayAt('SYD', now), '2026-12-28');
+  assert.equal(NB.todayAt('LAX', new Date('2026-12-28T07:59:00Z')), '2026-12-27', 'a minute before midnight in Los Angeles');
+  assert.equal(NB.todayAt('LAX', new Date('2026-12-28T08:00:00Z')), '2026-12-28', 'midnight in Los Angeles');
+  assert.equal(NB.todayAt('JFK', new Date('2026-03-08T04:59:00Z')), '2026-03-07', 'the night the clocks go forward');
+  assert.equal(NB.todayAt('JFK', new Date('2026-03-08T05:00:00Z')), '2026-03-08');
+});
+
+test('a traveller far ahead of the origin can still book its flights tonight', () => {
+  // At 6 pm in New York it is already 28 December in Tokyo. Reading "today" in Tokyo
+  // would hide the evening's JFK departures; reading it at JFK keeps them on sale.
+  const now = new Date('2026-12-27T23:00:00Z');
+  const today = NB.todayAt('JFK', now);
+  const open = NB.searchFlights('JFK', 'LHR', today).filter((f) => NB.isBookable(f, now));
+  assert.ok(open.length > 0, 'an evening flight is still on sale');
+  assert.ok(open.every((f) => NB.fmtDay(f.dep, 'America/New_York') === '2026-12-27'), 'and it leaves on 27 December, New York time');
+});
+
 test('lowest open fare ignores flights that have closed', () => {
   const fl = (dep, ...fares) => ({ dep: new Date(dep), fares: Object.fromEntries(fares.map((v, i) => ['JWY'[i], v])) });
   const list = [fl('2026-12-22T08:00:00Z', 900, 199), fl('2026-12-22T15:00:00Z', 1200, 349), fl('2026-12-22T19:00:00Z', 1100, 299)];
