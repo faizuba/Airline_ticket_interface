@@ -185,7 +185,7 @@
 .seat-price small { display: block; text-align: right; font-weight: 400; color: var(--faint); font-size: 10.5px; }
 .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 12px; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 16px; border-radius: 4px; margin-right: 8px; vertical-align: -3px; }
-.lg-free { background: #dbe7f6; } .lg-extra { background: var(--mint); } .lg-prem { background: #ffd894; } .lg-taken { background: #2b3a52; } .lg-sel { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.lg-free { background: #dbe7f6; } .lg-extra { background: var(--mint); } .lg-prem { background: #ffd894; } .lg-taken { background: #2b3a52; } .lg-yours { background: #2b3a52; box-shadow: inset 0 0 0 2px var(--accent); } .lg-sel { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
 .row-actions { display: flex; gap: 8px; margin-top: 10px; }
 .row-actions .btn { flex: 1; height: 40px; font-size: 13px; }
 
@@ -259,6 +259,8 @@
 .seat.taken { cursor: not-allowed; }
 .seat.taken .sb { fill: #2b3a52; }
 .seat.taken .sk { fill: rgba(0, 0, 0, .25); }
+/* a seat you booked earlier (NB.trips.markBooked): taken, outlined in the colour of "Your seat" */
+.seat.yours .sb { stroke: var(--accent); stroke-width: .06; }
 .seat:not(.taken):hover .sb { fill: #fff; }
 .seat.sel .sb { fill: var(--accent); filter: url(#seatGlow); }
 .seat.dim { opacity: .3; }

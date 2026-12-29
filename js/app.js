@@ -318,6 +318,7 @@
         <span><i class="lg-free"></i>Available</span><span><i class="lg-extra"></i>Extra legroom</span>
         <span><i class="lg-prem"></i>Premium cabin</span><span><i class="lg-taken"></i>Taken</span>
         <span><i class="lg-sel"></i>Your seat</span>
+        ${Object.values(S.map.seats).some((s) => s.yours) ? '<span><i class="lg-yours"></i>Booked by you</span>' : ''}
       </div>
       <button class="btn primary block" id="toDetails" ${S.seat ? '' : 'disabled'}>Continue</button>`,
 
