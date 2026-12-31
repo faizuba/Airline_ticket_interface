@@ -215,7 +215,7 @@
     map.rows.forEach((row) => {
       if (aisleOf[row.cabin] !== undefined) text(seatsG, aisleOf[row.cabin], row.y + 0.02, String(row.num), 0.2, 'row-num');
       row.seats.forEach((s) => {
-        const cls = ['seat', s.taken ? 'taken' : s.extra ? 'extra' : s.prem ? 'prem' : ''].join(' ');
+        const cls = ['seat', s.yours ? 'taken yours' : s.taken ? 'taken' : s.extra ? 'extra' : s.prem ? 'prem' : ''].join(' ');
         const sg = el('g', { class: cls, 'data-id': s.id, transform: `translate(${s.x},${s.y})` }, seatsG);
         if (s.cabin === 'J') el('rect', { x: -s.w * 0.68, y: -s.l * 0.58, width: s.w * 1.36, height: s.l * 1.16, rx: 0.14, class: 'pod', 'stroke-width': 0.03 }, sg);
         el('rect', { x: -s.w / 2, y: -s.l / 2, width: s.w, height: s.l, rx: Math.min(s.w, s.l) * 0.24, class: 'sb' }, sg);
