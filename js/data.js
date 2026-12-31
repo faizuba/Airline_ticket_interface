@@ -355,6 +355,9 @@
     const count = 4 + (rnd() > 0.45 ? 1 : 0);
     const off = Math.floor(rnd() * fleet.length);
     const levels = eastbound ? [350, 370, 390, 410] : [340, 360, 380, 400];
+    // Flight numbers already given out in this search: a route never flies two departures
+    // on the same day under one number.
+    const usedNumbers = new Set();
 
     return slots.slice(0, count).map((s, i) => {
       const ac = fleet[(i + off) % fleet.length];
@@ -368,7 +371,12 @@
       ac.cabins.forEach((c) => { fares[c.id] = Math.round((base * mult * c.fareMult) / 10) * 10 - 1; });
       let fl = dist < 900 ? (eastbound ? 330 : 320) : levels[Math.floor(rnd() * 3)];
       fl = Math.min(fl, Math.floor(ac.ceiling / 1000 / 2) * 20 + (eastbound ? -10 : 0));
-      const num = 100 + Math.floor(rnd() * 880);
+      // Draw a number from 100 to 979. If an earlier flight today already has it, take the
+      // next free one up (979 wraps to 100) instead of drawing again: drawing would use up
+      // random numbers and change every later flight, and this way only the clash changes.
+      let num = 100 + Math.floor(rnd() * 880);
+      while (usedNumbers.has(num)) num = num === 979 ? 100 : num + 1;
+      usedNumbers.add(num);
       return {
         id: `${fromCode}${toCode}${dateStr}${i}`,
         number: `NX ${num}`,
