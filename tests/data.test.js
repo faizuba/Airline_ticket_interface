@@ -143,6 +143,33 @@ test('every flight in a search makes sense', () => {
   });
 });
 
+test('no two flights in a search share a flight number', () => {
+  // Every route for 60 days: about 1 search in 100 used to repeat a number.
+  const codes = Object.keys(AP);
+  const start = Date.UTC(2027, 0, 1);
+  let searches = 0;
+  for (let d = 0; d < 60; d++) {
+    const date = new Date(start + d * 86400000).toISOString().slice(0, 10);
+    codes.forEach((a) => codes.forEach((b) => {
+      if (a === b) return;
+      const numbers = NB.searchFlights(a, b, date).map((f) => f.number);
+      assert.equal(new Set(numbers).size, numbers.length, `${a}-${b} ${date}: ${numbers.join(', ')}`);
+      searches++;
+    }));
+  }
+  assert.ok(searches > 10000, `checked ${searches} searches`);
+});
+
+test('a search with no clash keeps the flight numbers it always had', () => {
+  // Saved trips and shared links find a flight by its number, so the fix must only
+  // touch the flights that clashed. These were the numbers before it.
+  const numbers = (a, b, date) => NB.searchFlights(a, b, date).map((f) => f.number).join(', ');
+  assert.equal(numbers('JFK', 'HKG', '2027-01-01'), 'NX 598, NX 562, NX 813, NX 347, NX 599', 'only the repeated NX 598 moves, to NX 599');
+  assert.equal(numbers('ORD', 'SYD', '2027-01-01'), 'NX 522, NX 470, NX 471, NX 674', 'the second NX 470 becomes NX 471');
+  const before = NB.searchFlights('JFK', 'LHR', '2026-12-22');
+  assert.equal(new Set(before.map((f) => f.number)).size, before.length, 'JFK-LHR on 22 Dec had no clash');
+});
+
 test('short routes get narrow-bodies and long-haul gets wide-bodies', () => {
   assert.ok(NB.searchFlights('ORD', 'MIA', '2026-12-22').every((f) => f.aircraft.body === 'narrow'));
   assert.ok(NB.searchFlights('DXB', 'SYD', '2026-12-22').every((f) => f.aircraft.body === 'wide'));
