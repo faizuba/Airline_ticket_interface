@@ -96,6 +96,37 @@
     assert.equal(mark(NOW), 0, 'removed');
   });
 
+  trial('a trip says where it is: booked, boarding soon, boarding now, in the air, landed', () => {
+    const b = book('JFK', 'LHR', '2026-12-22');
+    NB.trips.add(b, NOW);
+    const [t] = NB.trips.list(NOW);
+    const f = t.flight, gate = t.ticket.gate, board = NB.boardingTime(f);
+    const at = (ms) => NB.trips.status(t, new Date(ms));
+    const HOUR = 3600000;
+    const same = (actual, expected, msg) => assert.equal(JSON.stringify(actual), JSON.stringify(expected), msg);
+
+    same(at(f.dep - NB.trips.SOON_HOURS * HOUR - 1000), { stage: 'booked', text: null }, 'a day and a second before');
+    same(at(f.dep - NB.trips.SOON_HOURS * HOUR),
+      { stage: 'soon', text: `Boarding ${NB.fmtTime(board, 'America/New_York')} at gate ${gate}` }, 'a day before');
+    assert.equal(at(board - 1000).stage, 'soon', 'a second before boarding');
+    same(at(board), { stage: 'boarding', text: `Boarding now at gate ${gate}` }, 'boarding starts');
+    assert.equal(at(f.dep - 1000).stage, 'boarding', 'a second before departure');
+    same(at(f.dep), { stage: 'in-air', text: `In the air · lands ${NB.fmtTime(f.arr, 'Europe/London')} LHR time` }, 'departed');
+    assert.equal(at(f.arr - 1000).stage, 'in-air', 'a second before landing');
+    same(at(f.arr), { stage: 'landed', text: 'Landed' }, 'landed');
+  });
+
+  trial('boarding and landing times are read at their own airports', () => {
+    // Tokyo is 14 hours ahead of New York in December: the landing time is Tokyo's, not New York's.
+    const b = book('JFK', 'HND', '2026-12-22');
+    const f = b.flight;
+    const text = NB.trips.status(b, f.dep).text;
+    assert.ok(text.endsWith(`lands ${NB.fmtTime(f.arr, 'Asia/Tokyo')} HND time`), text);
+    assert.ok(NB.fmtTime(f.arr, 'Asia/Tokyo') !== NB.fmtTime(f.arr, 'America/New_York'), 'the two clocks differ');
+    const soon = NB.trips.status(b, new Date(f.dep - 2 * 3600000)).text;
+    assert.ok(soon.startsWith(`Boarding ${NB.fmtTime(NB.boardingTime(f), 'America/New_York')} `), soon);
+  });
+
   trial('damaged records are skipped and good ones are kept', () => {
     const good = NB.trips.pack(book('JFK', 'LHR', '2026-12-22'));
     const bad = [

@@ -78,5 +78,23 @@
     return marked;
   };
 
-  NB.trips = { KEY, pack, unpack, list, add, remove, markBooked };
+  /** How soon "soon" is: within this many hours of departure the list says when boarding starts. */
+  const SOON_HOURS = 24;
+
+  /** Where a listed trip is at `now`, for its row under Your trips: { stage, text }.
+      stage is 'booked' (more than SOON_HOURS away; text is null, the row's date and time say it),
+      'soon' (boarding time and gate), 'boarding' (from NB.boardingTime until departure),
+      'in-air' (departed, landing time at the destination) or 'landed'.
+      Times are local to the airport they happen at, like everywhere else. */
+  const status = (trip, now = new Date()) => {
+    const f = trip.flight, gate = trip.ticket.gate;
+    const board = NB.boardingTime(f);
+    if (now >= f.arr) return { stage: 'landed', text: 'Landed' };
+    if (now >= f.dep) return { stage: 'in-air', text: `In the air · lands ${NB.fmtTime(f.arr, f.to.tz)} ${f.to.code} time` };
+    if (now >= board) return { stage: 'boarding', text: `Boarding now at gate ${gate}` };
+    if (f.dep - now <= SOON_HOURS * 3600000) return { stage: 'soon', text: `Boarding ${NB.fmtTime(board, f.from.tz)} at gate ${gate}` };
+    return { stage: 'booked', text: null };
+  };
+
+  NB.trips = { KEY, pack, unpack, list, add, remove, markBooked, status, SOON_HOURS };
 })();
