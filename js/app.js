@@ -191,15 +191,20 @@
 
   /* ---------- booked trips (js/trips.js) ---------- */
   function tripRows() {
-    const trips = NB.trips.list();
+    const now = new Date();
+    const trips = NB.trips.list(now);
     if (!trips.length) return '';
     return `<p class="section-label">Your trips</p>
-      <div class="trips">${trips.map(({ flight: f, seat, ticket }) => `
-        <div class="trip">
-          <button class="trip-open" data-trip="${ticket.pnr}" aria-label="Open the boarding pass for ${f.from.city} to ${f.to.city}, ${NB.fmtDate(f.dep, f.from.tz)}">
-            <b>${f.from.code} → ${f.to.code}</b><span>${NB.fmtDate(f.dep, f.from.tz)}, ${NB.fmtTime(f.dep, f.from.tz)} · seat ${seat.id}</span></button>
+      <div class="trips">${trips.map((t) => {
+        const { flight: f, seat, ticket } = t;
+        const { stage, text } = NB.trips.status(t, now); // boarding soon, boarding now or in the air
+        return `
+        <div class="trip" data-stage="${stage}">
+          <button class="trip-open" data-trip="${ticket.pnr}" aria-label="Open the boarding pass for ${f.from.city} to ${f.to.city}, ${NB.fmtDate(f.dep, f.from.tz)}${text ? `. ${text}` : ''}">
+            <b>${f.from.code} → ${f.to.code}</b><span>${NB.fmtDate(f.dep, f.from.tz)}, ${NB.fmtTime(f.dep, f.from.tz)} · seat ${seat.id}</span>${text ? `<em class="trip-status">${text}</em>` : ''}</button>
           <button class="trip-remove" data-trip-remove="${ticket.pnr}" aria-label="Remove the ${f.from.city} to ${f.to.city} trip from this list" title="Remove from this list">×</button>
-        </div>`).join('')}</div>`;
+        </div>`;
+      }).join('')}</div>`;
   }
 
   /* ---------- flight list ---------- */
